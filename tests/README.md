@@ -10,6 +10,7 @@ pnpm verify    # lint + fronteiras + typecheck + testes
 | `triage.test.ts` | `POST /api/forms/triagem` ponta a ponta, com unidade de trabalho e cifra reais |
 | `contact.test.ts` | `POST /api/forms/contato` |
 | `newsletter.test.ts` | Inscrição, confirmação dupla e formulário sem JavaScript |
+| `verify-boundaries.test.ts` | Verificador de fronteiras: matriz de camadas, pacotes restritos, import multilinha/dinâmico/re-export, `require()`, extensões, diretórios aninhados e mutantes |
 | `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas |
 | `webhook.test.ts` | Webhooks de pagamento e *lease* de idempotência (ADR-005) |
 | `gateways.test.ts` | Clientes Asaas e Mercado Pago |
