@@ -140,7 +140,7 @@ export interface EmailConfig {
   from: string;
   staffRecipient: string;
   /** Origem pública do site (logotipo e links dos e-mails); padrão: domínio oficial. */
-  siteOrigin?: string;
+  siteOrigin?: string | undefined;
 }
 
 export function readEmailConfig(env: Env): EmailConfig {
