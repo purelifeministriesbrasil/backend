@@ -5,6 +5,7 @@ import {
   readCryptoConfig,
   readDatabaseUrl,
   readPaymentConfig,
+  readTurnstileConfig,
   readTurnstileSecret,
 } from "../src/infrastructure/config/env.js";
 import { createAesGcmProvider } from "../src/infrastructure/crypto/aes-gcm.js";
@@ -117,5 +118,61 @@ describe("Configuração fail-closed", () => {
     const ivs = new Set<string>();
     for (let i = 0; i < 200; i++) ivs.add((await provider.encrypt("mesmo texto", ctx)).iv);
     expect(ivs.size).toBe(200);
+  });
+});
+
+describe("Turnstile: hostnames e action esperados", () => {
+  it("deriva o hostname de PUBLIC_SITE_ORIGIN e exige action em produção", () => {
+    const config = readTurnstileConfig(validEnv({ ENVIRONMENT: "production", TURNSTILE_SECRET_KEY: "0x4AAAAAAAsegredo" }));
+    expect(config.hostnames).toEqual(["purelifeministriesbrasil.org"]);
+    expect(config.requireAction).toBe(true);
+    expect(config.secret).toBe("0x4AAAAAAAsegredo");
+  });
+
+  it("soma hostnames extras sem duplicar e normaliza maiúsculas e espaços", () => {
+    const config = readTurnstileConfig(
+      validEnv({
+        ENVIRONMENT: "production",
+        TURNSTILE_SECRET_KEY: "0x4AAAAAAAsegredo",
+        TURNSTILE_ALLOWED_HOSTNAMES: " WWW.purelifeministriesbrasil.org , purelifeministriesbrasil.org ",
+      })
+    );
+    expect(config.hostnames).toEqual(["purelifeministriesbrasil.org", "www.purelifeministriesbrasil.org"]);
+  });
+
+  it("fora de produção acrescenta localhost, 127.0.0.1 e example.com e tolera action ausente", () => {
+    const config = readTurnstileConfig(validEnv());
+    expect(config.hostnames).toEqual(["purelifeministriesbrasil.org", "localhost", "127.0.0.1", "example.com"]);
+    expect(config.requireAction).toBe(false);
+  });
+
+  it("em produção os hostnames de teste não entram, nem com ENVIRONMENT ausente", () => {
+    const config = readTurnstileConfig(validEnv({ ENVIRONMENT: undefined, TURNSTILE_SECRET_KEY: "0x4AAAAAAAsegredo" }));
+    expect(config.hostnames).toEqual(["purelifeministriesbrasil.org"]);
+    expect(config.requireAction).toBe(true);
+  });
+
+  it("mantém a proibição da chave de teste em produção", () => {
+    expect(() => readTurnstileConfig(validEnv({ ENVIRONMENT: "production" }))).toThrow(ConfigError);
+  });
+
+  it.each([
+    "https://www.purelifeministriesbrasil.org",
+    "www.purelifeministriesbrasil.org/",
+    "www.purelifeministriesbrasil.org:443",
+    "*.purelifeministriesbrasil.org",
+    "a b.org",
+    ",",
+    "purelifeministriesbrasil.org,,www.purelifeministriesbrasil.org",
+    "-ruim.org",
+    "ruim-.org",
+  ])("TURNSTILE_ALLOWED_HOSTNAMES inválido %j falha fechado", (value) => {
+    const error = configError(() => readTurnstileConfig(validEnv({ TURNSTILE_ALLOWED_HOSTNAMES: value })));
+    expect(error.invalidKeys).toEqual(["TURNSTILE_ALLOWED_HOSTNAMES"]);
+  });
+
+  it.each(["", "não-é-url", "localhost"])("PUBLIC_SITE_ORIGIN inválido %j falha fechado", (value) => {
+    const error = configError(() => readTurnstileConfig(validEnv({ PUBLIC_SITE_ORIGIN: value })));
+    expect(error.invalidKeys).toEqual(["PUBLIC_SITE_ORIGIN"]);
   });
 });
