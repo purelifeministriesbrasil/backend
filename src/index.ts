@@ -20,6 +20,8 @@ import {
   readCryptoConfig,
   readDatabaseUrl,
   readEmailConfig,
+  readNewsletterDailyCap,
+  readNewsletterEmailConfig,
   readPaymentConfig,
   readTurnstileSecret,
   type Env,
@@ -216,7 +218,10 @@ export function createApp(options: AppOptions = {}) {
 
   app.post("/api/forms/newsletter", (c) => {
     const s = c.get("services");
-    const emailConfig = readEmailConfig(c.env); // confirmação por e-mail é obrigatória: sem ela, 503
+    // Confirmação por e-mail é obrigatória: sem ela, 503. Credencial própria (se houver) separa a cota pública
+    // das notificações internas; o teto global é lido aqui para falhar fechado se estiver inválido.
+    const emailConfig = readNewsletterEmailConfig(c.env);
+    const dailyCap = readNewsletterDailyCap(c.env);
     s.assertStorageConfigured();
     const origin = c.env.PUBLIC_SITE_ORIGIN;
     return handleNewsletterSubscription(c.req.raw, c.env, {
@@ -227,6 +232,7 @@ export function createApp(options: AppOptions = {}) {
         tokens: { generate: randomToken, hash: sha256Hex },
         confirmUrl: (token) => `${origin}/newsletter/confirmar/#token=${token}`,
         unsubscribeUrl: (token) => `${origin}/newsletter/cancelar/#token=${token}`,
+        dailyCap,
       }),
     });
   });

@@ -30,6 +30,9 @@ STAFF_NOTIFICATION_EMAIL = "purelifeministriesbrasil1986@gmail.com"
 # Limitação de taxa por IP e endpoint (R5): off | log | enforce. "log" só registra `rate_limit.would_block`
 # (homologação); "enforce" responde 429 acima do limite. Ativado em 14/11/2026 por decisão do ministério.
 RATE_LIMIT_MODE = "enforce"
+# Teto global de e-mails de confirmação da newsletter por janela móvel de 24 h (P3-SEC-001). O plano Free do Resend
+# permite 100/dia na conta: o teto de 80 reserva o restante aos alertas internos. Valor inválido → 503 (fail-closed).
+NEWSLETTER_DAILY_CAP = "80"
 
 # Segredos obrigatórios (`wrangler secret put <NOME>`), nunca neste arquivo:
 #   DATABASE_URL            Neon → Connect → conexão com pooling (host com "-pooler"); reserva do Hyperdrive
@@ -37,6 +40,8 @@ RATE_LIMIT_MODE = "enforce"
 #   HASH_PEPPER             openssl rand -base64 32
 #   TURNSTILE_SECRET_KEY    Cloudflare → Turnstile → widget do site
 #   RESEND_API_KEY          Resend → API Keys
+# Opcional: RESEND_NEWSLETTER_API_KEY  chave exclusiva das mensagens públicas da newsletter (sem ela, usa RESEND_API_KEY).
+#   A cota do Resend é por conta: isolar de verdade os alertas internos exige outra conta/plano para esta chave.
 # Provedor Asaas:           ASAAS_API_KEY, ASAAS_WEBHOOK_SECRET, ASAAS_DONATION_CUSTOMER_ID
 # Provedor Mercado Pago:    MERCADOPAGO_ACCESS_TOKEN, MERCADOPAGO_WEBHOOK_SECRET, MERCADOPAGO_PAYER_FALLBACK_EMAIL
 

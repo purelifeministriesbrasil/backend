@@ -5,7 +5,7 @@ export const newsletterSchema = z.strictObject({
   email: emailSchema,
   website: z.optional(z.string().check(z.maxLength(0, "Campo de segurança inválido"))), // honeypot
   policyVersion: policyVersionSchema,
-  turnstileToken: z.optional(turnstileTokenSchema), // ausente no fallback sem JS
+  turnstileToken: turnstileTokenSchema, // obrigatório: sem token não há inscrição (P3-SEC-001)
 });
 
 /** Token de uso único dos links de confirmação e de descadastro: 32 bytes em base64url, sem padding. */

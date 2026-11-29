@@ -30,6 +30,10 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 # ─── E-mail (Resend) ──────────────────────────────────────────────────────────
 # Obrigatório para a newsletter (double opt-in). Triagem/contato funcionam sem, apenas sem aviso à equipe.
 RESEND_API_KEY=re_exemplo
+# Opcional: chave exclusiva das mensagens públicas da newsletter (sem ela, usa RESEND_API_KEY).
+# RESEND_NEWSLETTER_API_KEY=
+# Teto global de confirmações da newsletter por janela móvel de 24 h (1 a 1000; padrão 80).
+# NEWSLETTER_DAILY_CAP=80
 EMAIL_FROM=Pure Life Ministries Brasil <nao-responda@purelifeministriesbrasil.org>
 STAFF_NOTIFICATION_EMAIL=purelifeministriesbrasil1986@gmail.com
 
