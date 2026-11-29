@@ -39,6 +39,10 @@ NEWSLETTER_DAILY_CAP = "80"
 #   TRIAGE_KEY_V1           openssl rand -base64 32
 #   HASH_PEPPER             openssl rand -base64 32
 #   TURNSTILE_SECRET_KEY    Cloudflare → Turnstile → widget do site
+# Turnstile: o Siteverify precisa devolver `hostname` do site (PUBLIC_SITE_ORIGIN) e a `action` do formulário
+# (triage, contact, donation, newsletter); senão o token é recusado. Os hostnames do widget no painel precisam
+# coincidir. Se o site também responder em outro host (ex.: www), liste-o em [vars]:
+# TURNSTILE_ALLOWED_HOSTNAMES = "www.purelifeministriesbrasil.org"
 #   RESEND_API_KEY          Resend → API Keys
 # Opcional: RESEND_NEWSLETTER_API_KEY  chave exclusiva das mensagens públicas da newsletter (sem ela, usa RESEND_API_KEY).
 #   A cota do Resend é por conta: isolar de verdade os alertas internos exige outra conta/plano para esta chave.

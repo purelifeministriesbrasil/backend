@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error módulo .mjs de scripts/ sem declarações de tipo
 import { acceptedChecksums, canonicalChecksum, planMigrations } from "../scripts/migrate-lib.mjs";
 
 const raw = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");

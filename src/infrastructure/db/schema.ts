@@ -1,4 +1,5 @@
-// Espelho tipado de drizzle/0001_initial.sql + drizzle/0002_supabase_hardening_and_rls.sql.
+// Espelho tipado das migrations de drizzle/*.sql (todas, em ordem). tests/schema-drift.db.test.ts compara este arquivo
+// com o banco migrado: tabelas, colunas, RLS, índices, CHECK, UNIQUE, FK e PK.
 // A fonte de verdade é o SQL versionado em drizzle/; este arquivo deve acompanhá-lo coluna a coluna.
 import { sql } from "drizzle-orm";
 import {
@@ -213,6 +214,10 @@ export const paymentWebhookEvents = pgTable(
       .on(table.processStatus, table.processingLeaseUntil)
       .where(sql`${table.processStatus} IN ('received','processing','failed')`),
     index("webhook_charge_idx").on(table.chargeId),
+    // 0004: limpeza de webhooks concluídos (R-RET-4).
+    index("webhook_received_idx")
+      .on(table.receivedAt)
+      .where(sql`${table.processStatus} IN ('processed','ignored','dead_letter')`),
     check(
       "webhook_status_chk",
       sql`${table.processStatus} IN ('received','processing','processed','ignored','failed','dead_letter')`
@@ -251,6 +256,13 @@ export const newsletterSubscriptions = pgTable(
     uniqueIndex("news_unsubscribe_token_unq")
       .on(table.unsubscribeTokenHash)
       .where(sql`${table.unsubscribeTokenHash} IS NOT NULL`),
+    // 0004: retenção da newsletter (R-RET-1).
+    index("news_unsubscribed_retention_idx")
+      .on(table.unsubscribedAt)
+      .where(sql`${table.status} = 'unsubscribed' AND ${table.purgedAt} IS NULL`),
+    index("news_pending_retention_idx")
+      .on(table.createdAt)
+      .where(sql`${table.status} = 'pending'`),
     check(
       "news_status_chk",
       sql`${table.status} IN ('pending','confirmed','unsubscribed','bounced','suppressed')`
@@ -294,5 +306,7 @@ export const auditEvents = pgTable(
   (table) => [
     index("audit_entity_idx").on(table.entityType, table.entityId, sql`${table.createdAt} DESC`),
     index("audit_actor_idx").on(table.actor, sql`${table.createdAt} DESC`),
+    // 0004: limpeza da auditoria (R-RET-3).
+    index("audit_created_idx").on(table.createdAt),
   ]
 ).enableRLS();

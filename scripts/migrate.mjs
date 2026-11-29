@@ -29,9 +29,10 @@ const contents = new Map(
 const sql = postgres(databaseUrl, { max: 1, prepare: false, onnotice: () => {} });
 let locked = false;
 
+/** @returns {Promise<Map<string, string>>} nome do arquivo → checksum registrado */
 async function readApplied() {
-  const [{ exists }] = await sql`SELECT to_regclass('public.schema_migrations') IS NOT NULL AS exists`;
-  if (!exists) return new Map();
+  const [row] = await sql`SELECT to_regclass('public.schema_migrations') IS NOT NULL AS exists`;
+  if (!row?.exists) return new Map();
   return new Map((await sql`SELECT filename, checksum FROM public.schema_migrations`).map((r) => [r.filename, r.checksum]));
 }
 
@@ -59,6 +60,7 @@ try {
       continue;
     }
     const content = contents.get(file);
+    if (content === undefined) throw new Error(`Conteúdo da migration ${file} não foi lido.`);
     await sql.begin(async (tx) => {
       await tx.unsafe(content);
       await tx`INSERT INTO public.schema_migrations (filename, checksum) VALUES (${file}, ${canonicalChecksum(content)})`;

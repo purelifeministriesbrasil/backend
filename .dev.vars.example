@@ -26,6 +26,9 @@ HASH_PEPPER=
 # ─── Cloudflare Turnstile ─────────────────────────────────────────────────────
 # Chave de TESTE oficial (sempre aprova). Bloqueada pelo Worker quando ENVIRONMENT=production.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+# Opcional: hostnames extras aceitos na resposta do Turnstile (separados por vírgula). Em desenvolvimento já valem
+# localhost, 127.0.0.1, example.com (hostname das chaves de teste) e o de PUBLIC_SITE_ORIGIN.
+# TURNSTILE_ALLOWED_HOSTNAMES=
 
 # ─── E-mail (Resend) ──────────────────────────────────────────────────────────
 # Obrigatório para a newsletter (double opt-in). Triagem/contato funcionam sem, apenas sem aviso à equipe.

@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { one } from "./helpers.js";
 import postgres from "postgres";
 
 const run = promisify(execFile);
@@ -25,7 +26,7 @@ describe.skipIf(!url)("scripts/migrate.mjs contra PostgreSQL real", () => {
     targetUrl = u.toString();
     target = postgres(targetUrl, { max: 1, onnotice: () => {} });
     for (const role of ["anon", "authenticated"]) {
-      const [{ exists }] = await target`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${role}) AS exists`;
+      const { exists } = one(await target`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${role}) AS exists`);
       if (!exists) await target.unsafe(`CREATE ROLE ${role} NOLOGIN`);
     }
   });
@@ -39,9 +40,9 @@ describe.skipIf(!url)("scripts/migrate.mjs contra PostgreSQL real", () => {
   it("--dry-run num banco vazio lista pendentes e não cria nenhum objeto", async () => {
     const { stdout } = await migrate("--dry-run");
     expect(stdout).toMatch(/~ 0001_initial\.sql \(pendente, dry-run\)/);
-    const [{ reg }] = await target`SELECT to_regclass('public.schema_migrations')::text AS reg`;
+    const { reg } = one(await target`SELECT to_regclass('public.schema_migrations')::text AS reg`);
     expect(reg).toBeNull();
-    const [{ n }] = await target`SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = 'public'`;
+    const { n } = one(await target`SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = 'public'`);
     expect(n).toBe(0);
   });
 

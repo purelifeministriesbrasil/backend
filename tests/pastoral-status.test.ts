@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error módulo .mjs de scripts/ sem declarações de tipo
 import { parseSetStatusArgs, validateStatusChange, SETTABLE_STATUSES } from "../scripts/pastoral-status.mjs";
 
 describe("pastoral-inbox set-status: argumentos", () => {
