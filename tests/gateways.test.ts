@@ -223,7 +223,7 @@ describe("Asaas gateway", () => {
   });
 
   it("rejects payloads without an event id (no Date.now() fallback that would break idempotency)", async () => {
-    const { id: _id, ...withoutId } = asaasEvent("PAYMENT_RECEIVED");
+    const withoutId = Object.fromEntries(Object.entries(asaasEvent("PAYMENT_RECEIVED")).filter(([key]) => key !== "id"));
     const result = await webhook("whsec_asaas", withoutId);
     expect(result.ok === false && result.error).toBe("malformed_payload");
   });
