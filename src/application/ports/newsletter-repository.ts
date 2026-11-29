@@ -2,7 +2,9 @@ export type NewsletterUpsertOutcome =
   /** Nova inscrição ou inscrição pendente cujo token foi renovado: enviar e-mail de confirmação. */
   | { kind: "confirmation_required" }
   /** Já confirmada, ou confirmação reenviada há pouco (anti e-mail bombing): não enviar nada. */
-  | { kind: "no_action" };
+  | { kind: "no_action" }
+  /** Teto global de envios na janela esgotado: nada foi gravado e nada deve ser enviado. */
+  | { kind: "quota_exhausted" };
 
 export interface NewsletterRepository {
   /**
@@ -19,6 +21,11 @@ export interface NewsletterRepository {
     unsubscribeTokenHash: string;
     unsubscribeExpiresAt: Date;
     resendCooldownSeconds: number;
+    /**
+     * Teto global de envios em janela móvel. A reserva é atômica (vale entre IPs e instâncias) e só é
+     * consumida quando um e-mail de confirmação de fato precisa ser enviado.
+     */
+    sendQuota: { limit: number; windowSeconds: number };
     now: Date;
   }): Promise<NewsletterUpsertOutcome>;
 

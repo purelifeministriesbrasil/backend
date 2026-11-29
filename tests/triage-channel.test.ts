@@ -41,7 +41,7 @@ describe("POST /api/forms/triagem rejeita canal sem telefone independentemente d
     const triage = vi.fn(() => {
       throw new Error("não deve chegar ao caso de uso");
     });
-    const { phone: _omitted, ...withoutPhone } = validTriage;
+    const withoutPhone = Object.fromEntries(Object.entries(validTriage).filter(([key]) => key !== "phone"));
     const res = await handleTriageSubmission(
       jsonRequest("/api/forms/triagem", { ...withoutPhone, contactChannel }, { "Idempotency-Key": crypto.randomUUID() }),
       { PUBLIC_SITE_ORIGIN: SITE },

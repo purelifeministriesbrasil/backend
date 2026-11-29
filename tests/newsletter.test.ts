@@ -7,6 +7,9 @@ import { SITE, at, failTurnstile, jsonRequest, passTurnstile, recordingNotifier 
 /** Token do fragmento `#token=` de um link enviado por e-mail. */
 const tokenOf = (url: string): string => at(url.split("#token="), 1);
 
+/** Reserva em memória do teto global (o comportamento atômico real é provado em newsletter-quota.db.test.ts). */
+const quota = { used: 0 };
+
 interface Row {
   status: string;
   tokenHash: string | null;
@@ -19,8 +22,12 @@ function inMemoryRepo(): NewsletterRepository & { rows: Map<string, Row> } {
   const rows = new Map<string, Row>();
   return {
     rows,
-    upsertPending: vi.fn(async ({ email, confirmTokenHash, unsubscribeTokenHash, unsubscribeExpiresAt, resendCooldownSeconds, now }) => {
+    upsertPending: vi.fn(async ({ email, confirmTokenHash, unsubscribeTokenHash, unsubscribeExpiresAt, resendCooldownSeconds, sendQuota, now }) => {
       const row = rows.get(email);
+      if (row?.status === "confirmed") return { kind: "no_action" as const };
+      if (row && now.getTime() - row.sentAt < resendCooldownSeconds * 1000) return { kind: "no_action" as const };
+      if (quota.used >= sendQuota.limit) return { kind: "quota_exhausted" as const };
+      quota.used += 1;
       if (!row) {
         rows.set(email, {
           status: "pending",
@@ -31,8 +38,6 @@ function inMemoryRepo(): NewsletterRepository & { rows: Map<string, Row> } {
         });
         return { kind: "confirmation_required" as const };
       }
-      if (row.status === "confirmed") return { kind: "no_action" as const };
-      if (now.getTime() - row.sentAt < resendCooldownSeconds * 1000) return { kind: "no_action" as const };
       Object.assign(row, {
         status: "pending",
         tokenHash: confirmTokenHash,
@@ -70,7 +75,8 @@ function inMemoryRepo(): NewsletterRepository & { rows: Map<string, Row> } {
 const env = { PUBLIC_SITE_ORIGIN: SITE };
 const payload = { email: "Leitor@Example.com ", policyVersion: "2026-09-19", turnstileToken: "token-turnstile-valido" };
 
-function setup(turnstile = passTurnstile) {
+function setup(turnstile: { verify: (token: string, ip?: string) => Promise<boolean> } = passTurnstile, dailyCap = 80) {
+  quota.used = 0;
   const repo = inMemoryRepo();
   const notifier = recordingNotifier();
   const links: string[] = [];
@@ -81,6 +87,7 @@ function setup(turnstile = passTurnstile) {
       repo,
       notifier,
       tokens: { generate: randomToken, hash: sha256Hex },
+      dailyCap,
       confirmUrl: (token: string) => {
         const url = `${SITE}/newsletter/confirmar/#token=${token}`;
         links.push(url);
@@ -148,6 +155,52 @@ describe("POST /api/forms/newsletter", () => {
     expect(notifier.sent).toHaveLength(0);
   });
 
+  it("rejects a JSON request without Turnstile token (400) with no persistence, no e-mail and no verification call", async () => {
+    const verify = vi.fn(async () => true);
+    const { repo, notifier, deps } = setup({ verify });
+    const withoutToken = { email: payload.email, policyVersion: payload.policyVersion };
+    const res = await handleNewsletterSubscription(
+      jsonRequest("/api/forms/newsletter", withoutToken, { Accept: "application/json" }),
+      env,
+      deps
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe("turnstile_required");
+    expect(verify).not.toHaveBeenCalled();
+    expect(repo.upsertPending).not.toHaveBeenCalled();
+    expect(notifier.sent).toHaveLength(0);
+  });
+
+  it("rejects an empty or null Turnstile token the same way", async () => {
+    for (const turnstileToken of ["", null]) {
+      const { repo, notifier, deps } = setup();
+      const res = await handleNewsletterSubscription(
+        jsonRequest("/api/forms/newsletter", { ...payload, turnstileToken }, { Accept: "application/json" }),
+        env,
+        deps
+      );
+      expect(res.status).toBe(400);
+      expect(repo.upsertPending).not.toHaveBeenCalled();
+      expect(notifier.sent).toHaveLength(0);
+    }
+  });
+
+  it("fails closed when the Turnstile verifier throws or is unavailable", async () => {
+    const { repo, notifier, deps } = setup({
+      verify: vi.fn(async () => {
+        throw new Error("siteverify indisponível");
+      }),
+    });
+    const res = await handleNewsletterSubscription(
+      jsonRequest("/api/forms/newsletter", payload, { Accept: "application/json" }),
+      env,
+      deps
+    );
+    expect(res.status).toBe(403);
+    expect(repo.upsertPending).not.toHaveBeenCalled();
+    expect(notifier.sent).toHaveLength(0);
+  });
+
   it("returns 403 to JS clients when a provided Turnstile token is invalid", async () => {
     const { repo, deps } = setup(failTurnstile);
     const res = await handleNewsletterSubscription(
@@ -159,8 +212,8 @@ describe("POST /api/forms/newsletter", () => {
     expect(repo.upsertPending).not.toHaveBeenCalled();
   });
 
-  it("supports the no-JS form fallback with an absolute 303 redirect to the site", async () => {
-    const { repo, deps } = setup();
+  it("redirects a native no-JS form post (no token) to the verification page without persisting or sending", async () => {
+    const { repo, notifier, deps } = setup();
     const req = new Request("https://api.purelifeministriesbrasil.org/api/forms/newsletter", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: SITE, "Sec-Fetch-Site": "same-site" },
@@ -169,8 +222,39 @@ describe("POST /api/forms/newsletter", () => {
     const res = await handleNewsletterSubscription(req, env, deps);
 
     expect(res.status).toBe(303);
+    expect(res.headers.get("Location")).toBe(`${SITE}/?inscricao=verificacao`);
+    expect(repo.upsertPending).not.toHaveBeenCalled();
+    expect(notifier.sent).toHaveLength(0);
+  });
+
+  it("accepts a form post that carries a valid Turnstile token (double opt-in kept) with an absolute 303", async () => {
+    const { repo, notifier, deps } = setup();
+    const req = new Request("https://api.purelifeministriesbrasil.org/api/forms/newsletter", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: SITE, "Sec-Fetch-Site": "same-site" },
+      body: "email=leitor%40example.com&website=&policyVersion=2026-09-19&turnstileToken=token-turnstile-valido",
+    });
+    const res = await handleNewsletterSubscription(req, env, deps);
+
+    expect(res.status).toBe(303);
     expect(res.headers.get("Location")).toBe(`${SITE}/?inscricao=confirmar`);
-    expect(repo.rows.size).toBe(1);
+    expect(repo.rows.get("leitor@example.com")?.status).toBe("pending");
+    expect(notifier.sent).toHaveLength(1);
+  });
+
+  it("answers exactly like a success when the global cap is exhausted, sending and persisting nothing", async () => {
+    const { repo, notifier, deps } = setup(passTurnstile, 1);
+    const ok = await handleNewsletterSubscription(jsonRequest("/api/forms/newsletter", payload, { Accept: "application/json" }), env, deps);
+    const capped = await handleNewsletterSubscription(
+      jsonRequest("/api/forms/newsletter", { ...payload, email: "outro@example.com" }, { Accept: "application/json" }),
+      env,
+      deps
+    );
+
+    expect(capped.status).toBe(ok.status);
+    expect(await capped.text()).toBe(await ok.text());
+    expect(repo.rows.has("outro@example.com")).toBe(false);
+    expect(notifier.sent).toHaveLength(1);
   });
 
   it("rejects HTTP parameter pollution in form posts", async () => {

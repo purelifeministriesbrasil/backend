@@ -18,8 +18,14 @@ export interface Env {
   HASH_PEPPER?: string;
 
   TURNSTILE_SECRET_KEY?: string;
+  /** Hostnames extras aceitos na resposta do Siteverify (lista separada por vírgulas); o do PUBLIC_SITE_ORIGIN já vale. */
+  TURNSTILE_ALLOWED_HOSTNAMES?: string;
 
   RESEND_API_KEY?: string;
+  /** Chave Resend exclusiva das mensagens públicas da newsletter; ausente → usa RESEND_API_KEY. */
+  RESEND_NEWSLETTER_API_KEY?: string;
+  /** Teto global de e-mails de confirmação da newsletter por janela móvel de 24 h (padrão 80). */
+  NEWSLETTER_DAILY_CAP?: string;
   EMAIL_FROM?: string;
   STAFF_NOTIFICATION_EMAIL?: string;
 
@@ -135,6 +141,50 @@ export function readTurnstileSecret(env: Env): string {
   return secret;
 }
 
+export interface TurnstileConfig {
+  secret: string;
+  /** Hostnames aceitos na resposta do Siteverify, em minúsculas e sem porta. */
+  hostnames: string[];
+  /** Produção exige que a resposta traga a \`action\` esperada; fora dela a ausência é tolerada. */
+  requireAction: boolean;
+}
+
+/** Só nome de host (rótulos de letras, dígitos e hífens): sem esquema, porta, caminho nem curingas. */
+const HOSTNAME_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+/** Fora de produção: dev local e o hostname que as chaves de teste da Cloudflare devolvem. */
+const NON_PRODUCTION_TURNSTILE_HOSTNAMES = ["localhost", "127.0.0.1", "example.com"];
+
+/**
+ * Segredo + o que a resposta do Siteverify precisa comprovar. O hostname do site vem de PUBLIC_SITE_ORIGIN;
+ * TURNSTILE_ALLOWED_HOSTNAMES soma extras (www, previews). Valor inválido falha fechado, nunca relaxa a regra.
+ */
+export function readTurnstileConfig(env: Env): TurnstileConfig {
+  const secret = readTurnstileSecret(env);
+  const hostnames = new Set<string>();
+
+  let siteHost = "";
+  try {
+    siteHost = new URL(String(env.PUBLIC_SITE_ORIGIN)).hostname.toLowerCase();
+  } catch {
+    siteHost = "";
+  }
+  if (!HOSTNAME_RE.test(siteHost)) throw new ConfigError(["PUBLIC_SITE_ORIGIN"], "turnstile");
+  hostnames.add(siteHost);
+
+  if (nonEmpty(env.TURNSTILE_ALLOWED_HOSTNAMES)) {
+    for (const raw of str(env, "TURNSTILE_ALLOWED_HOSTNAMES").split(",")) {
+      const host = raw.trim().toLowerCase();
+      if (!HOSTNAME_RE.test(host)) throw new ConfigError(["TURNSTILE_ALLOWED_HOSTNAMES"], "turnstile");
+      hostnames.add(host);
+    }
+  }
+
+  const production = isProduction(env);
+  if (!production) for (const host of NON_PRODUCTION_TURNSTILE_HOSTNAMES) hostnames.add(host);
+
+  return { secret, hostnames: [...hostnames], requireAction: production };
+}
+
 export interface EmailConfig {
   apiKey: string;
   from: string;
@@ -151,6 +201,26 @@ export function readEmailConfig(env: Env): EmailConfig {
     staffRecipient: str(env, "STAFF_NOTIFICATION_EMAIL"),
     siteOrigin: env.PUBLIC_SITE_ORIGIN !== "" ? env.PUBLIC_SITE_ORIGIN : undefined,
   };
+}
+
+/** Credencial das mensagens públicas da newsletter: chave dedicada se definida, senão a chave geral. */
+export function readNewsletterEmailConfig(env: Env): EmailConfig {
+  const base = readEmailConfig(env);
+  return nonEmpty(env.RESEND_NEWSLETTER_API_KEY) ? { ...base, apiKey: str(env, "RESEND_NEWSLETTER_API_KEY") } : base;
+}
+
+export const DEFAULT_NEWSLETTER_DAILY_CAP = 80;
+const MAX_NEWSLETTER_DAILY_CAP = 1000;
+
+/** Teto global de confirmações por 24 h. Valor presente porém inválido falha fechado (nunca "sem teto"). */
+export function readNewsletterDailyCap(env: Env): number {
+  if (!nonEmpty(env.NEWSLETTER_DAILY_CAP)) return DEFAULT_NEWSLETTER_DAILY_CAP;
+  const raw = str(env, "NEWSLETTER_DAILY_CAP");
+  const cap = /^[0-9]+$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isInteger(cap) || cap < 1 || cap > MAX_NEWSLETTER_DAILY_CAP) {
+    throw new ConfigError(["NEWSLETTER_DAILY_CAP"], "newsletter");
+  }
+  return cap;
 }
 
 export type PaymentConfig =

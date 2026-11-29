@@ -46,7 +46,7 @@ doações PIX do site e grava no Neon Postgres por meio do Cloudflare Hyperdrive
 | `GET` | `/health` | Disponibilidade (não toca no banco) | — |
 | `POST` | `/api/forms/triagem` | Triagem confidencial (Turnstile + `Idempotency-Key`) | `RL_TRIAGE` (10/min) |
 | `POST` | `/api/forms/contato` | Contato institucional (Turnstile + `Idempotency-Key`) | `RL_CONTACT` (10/min) |
-| `POST` | `/api/forms/newsletter` | Inscrição com confirmação dupla | `RL_NEWSLETTER` (5/min) |
+| `POST` | `/api/forms/newsletter` | Inscrição com confirmação dupla; exige token Turnstile e respeita o teto global de 80 confirmações/24 h | `RL_NEWSLETTER` (5/min) |
 | `POST` | `/api/forms/newsletter/confirm` | Confirmação da inscrição | `RL_NEWSLETTER` |
 | `POST` | `/api/forms/newsletter/unsubscribe` | Cancelamento da inscrição | `RL_NEWSLETTER` |
 | `POST` | `/api/donations/create-pix` | Cobrança PIX no provedor ativo (`503` sem `PAYMENT_PROVIDER`) | `RL_DONATION` (5/min) |
@@ -128,9 +128,11 @@ Cada pasta principal tem seu `README.md`: [drizzle](drizzle/README.md), [scripts
 
 | Nome | Tipo | Onde é definido |
 |---|---|---|
-| `PUBLIC_SITE_ORIGIN`, `ENVIRONMENT`, `PIX_EXPIRATION_MINUTES`, `TRIAGE_KEY_CURRENT_VERSION`, `EMAIL_FROM`, `STAFF_NOTIFICATION_EMAIL`, `RATE_LIMIT_MODE` | var | `wrangler.toml` → `[vars]` |
+| `PUBLIC_SITE_ORIGIN`, `ENVIRONMENT`, `PIX_EXPIRATION_MINUTES`, `TRIAGE_KEY_CURRENT_VERSION`, `EMAIL_FROM`, `STAFF_NOTIFICATION_EMAIL`, `RATE_LIMIT_MODE`, `NEWSLETTER_DAILY_CAP` | var | `wrangler.toml` → `[vars]` |
 | `PAYMENT_PROVIDER` (`asaas` \| `mercadopago`), `ASAAS_API_BASE_URL` | var | `wrangler.toml` (hoje ausentes: pagamentos em `503`) |
 | `DATABASE_URL`, `TRIAGE_KEY_V1`, `HASH_PEPPER`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY` | secret | `wrangler secret put` |
+| `RESEND_NEWSLETTER_API_KEY` (opcional) | secret | `wrangler secret put`; chave dedicada às mensagens públicas da newsletter (sem ela, usa `RESEND_API_KEY`) |
+| `TURNSTILE_ALLOWED_HOSTNAMES` (opcional) | var | `wrangler.toml` → `[vars]`; hostnames extras (ex.: `www`) aceitos na resposta do Turnstile, separados por vírgula. O hostname de `PUBLIC_SITE_ORIGIN` sempre vale; valor inválido → `503` |
 | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET`, `ASAAS_DONATION_CUSTOMER_ID` ou `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_PAYER_FALLBACK_EMAIL` | secret | `wrangler secret put`, só com o provedor ligado |
 | `HYPERDRIVE`, `RL_CONTACT`, `RL_TRIAGE`, `RL_NEWSLETTER`, `RL_DONATION` | binding | `wrangler.toml` |
 | Todos os acima, para desenvolvimento | local | `.dev.vars` (fora do Git) |
