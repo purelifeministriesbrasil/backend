@@ -22,7 +22,8 @@ com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos n
 | `scheduled.test.ts` | `scheduled` do Worker sem banco: sem DATABASE_URL, sem e-mail, banco inacessível, alerta técnico sem PII e tarefa que nunca rejeita |
 | `scheduled.db.test.ts` | `scheduled` com Postgres real: expurgo completo, falha parcial real (tabela renomeada), alerta único, supressão e conexão fechada |
 | `verify-boundaries.test.ts` | Verificador de fronteiras: matriz de camadas, pacotes restritos, import multilinha/dinâmico/re-export, `require()`, extensões, diretórios aninhados e mutantes |
-| `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas |
+| `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas: lease em memória, espera/409 `charge_in_progress`, fencing e retomada após lease expirado |
+| `create-pix-gateway.db.test.ts` | Criação de cobrança contra Postgres real com um provedor que reconcilia por `externalReference`: nada `idle in transaction` durante a chamada, corrida de 5 requisições = 1 cobrança, falhas entre reserva/chamada/persistência e retomada |
 | `webhook.test.ts` | Webhooks de pagamento e *lease* de idempotência (ADR-005) |
 | `gateways.test.ts` | Clientes Asaas e Mercado Pago |
 | `state-machine.test.ts` | Transições da cobrança (uma doação confirmada nunca regride) |
