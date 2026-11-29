@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { one } from "./helpers.js";
 import postgres from "postgres";
 
 const run = promisify(execFile);
@@ -33,7 +34,7 @@ describe.skipIf(!url)("RLS: anon com GRANT explícito continua sem ler nenhuma l
     u.pathname = `/${dbName}`;
     db = postgres(u.toString(), { max: 1, onnotice: () => {} });
     for (const role of ["anon", "authenticated"]) {
-      const [{ exists }] = await db`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${role}) AS exists`;
+      const { exists } = one(await db`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${role}) AS exists`);
       if (!exists) await db.unsafe(`CREATE ROLE ${role} NOLOGIN`);
     }
     await run(process.execPath, ["scripts/migrate.mjs"], { env: { ...process.env, DATABASE_URL: u.toString() } });
@@ -89,11 +90,11 @@ describe.skipIf(!url)("RLS: anon com GRANT explícito continua sem ler nenhuma l
   });
 
   it.each(TABLES)("%s: o dono vê a linha, anon com SELECT concedido vê 0 linhas (sem erro de permissão)", async (table) => {
-    const [{ n: ownerCount }] = await db.unsafe(`SELECT count(*)::int AS n FROM public.${table}`);
+    const { n: ownerCount } = one(await db.unsafe(`SELECT count(*)::int AS n FROM public.${table}`));
     expect(ownerCount).toBeGreaterThan(0);
     const anonCount = await db.begin(async (tx) => {
       await tx.unsafe(`SET LOCAL ROLE anon`);
-      const [{ n }] = await tx.unsafe(`SELECT count(*)::int AS n FROM public.${table}`);
+      const { n } = one(await tx.unsafe(`SELECT count(*)::int AS n FROM public.${table}`));
       return n;
     });
     expect(anonCount).toBe(0);
@@ -105,7 +106,7 @@ describe.skipIf(!url)("RLS: anon com GRANT explícito continua sem ler nenhuma l
     try {
       const n = await db.begin(async (tx) => {
         await tx.unsafe(`SET LOCAL ROLE anon`);
-        const [{ n }] = await tx.unsafe(`SELECT count(*)::int AS n FROM public.rls_probe_control`);
+        const { n } = one(await tx.unsafe(`SELECT count(*)::int AS n FROM public.rls_probe_control`));
         return n;
       });
       expect(n).toBe(1);

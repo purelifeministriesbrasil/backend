@@ -1,14 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
-import { createPurgeTriageUseCase } from "../src/application/usecases/purge-triage.js";
+import { at } from "./helpers.js";
+import { createPurgeTriageUseCase, type PurgeRepository } from "../src/application/usecases/purge-triage.js";
 
 describe("Triage Cryptographic Purge (§5.5)", () => {
   it("expunges expired submissions and nullifies all identifiable fields", async () => {
     const expiredId = "submission-uuid-expired-1";
-    const purgedRecords: Record<string, any>[] = [];
+    const purgedRecords: Record<string, unknown>[] = [];
 
     const mockRepo = {
-      findExpiredSubmissions: vi.fn(async (asOfDate: Date) => [expiredId]),
-      purgeSubmission: vi.fn(async (id: string, params: any) => {
+      findExpiredSubmissions: vi.fn(async (_asOfDate: Date) => [expiredId]),
+      purgeSubmission: vi.fn(async (id: string, params: Parameters<PurgeRepository["purgeSubmission"]>[1]) => {
         purgedRecords.push({
           id,
           status: "purged",
@@ -45,7 +46,7 @@ describe("Triage Cryptographic Purge (§5.5)", () => {
     );
 
     // Validação estrita da regra CHECK (triage_purged_clean)
-    const purged = purgedRecords[0];
+    const purged = at(purgedRecords, 0);
     expect(purged.status).toBe("purged");
     expect(purged.referenceCode).toBeNull();
     expect(purged.contactCiphertext).toBeNull();

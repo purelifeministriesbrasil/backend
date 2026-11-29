@@ -5,7 +5,8 @@ export type PaymentProviderName = "asaas" | "mercadopago";
 export interface CreatePixInput {
   amountCents: number;
   description: string;
-  donorEmail?: string;
+  /** Ausente e `undefined` significam o mesmo: doação sem e-mail do doador. */
+  donorEmail?: string | undefined;
   /**
    * Chave estável por intenção de doação. Só o Mercado Pago a recebe como header de idempotência;
    * o Asaas não a recebe (a existência de um header equivalente não está comprovada na documentação)

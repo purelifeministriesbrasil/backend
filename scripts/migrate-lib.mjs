@@ -7,10 +7,13 @@ export const MIGRATION_NAME = /^\d{4}_[a-z0-9_]+\.sql$/;
 /** Chave do advisory lock de sessão que serializa execuções concorrentes do runner. */
 export const MIGRATION_LOCK_KEY = 727_246_001;
 
+/** @param {string} text */
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+/** @param {string} text */
 const toLf = (text) => text.replace(/\r\n/g, "\n");
 
 /** Checksum canônico: SHA-256 do conteúdo com fins de linha normalizados para LF (independe do SO/checkout). */
+/** @param {string} content */
 export function canonicalChecksum(content) {
   return sha256(toLf(content));
 }
@@ -19,6 +22,8 @@ export function canonicalChecksum(content) {
  * Checksums aceitos para um arquivo já aplicado. O runner antigo gravava o hash dos bytes crus, que
  * dependia do checkout (LF no Linux/CI, CRLF no Windows com core.autocrlf). Os dois continuam válidos
  * para que registros existentes não sejam tratados como migrations editadas.
+ * @param {string} content
+ * @returns {Set<string>}
  */
 export function acceptedChecksums(content) {
   const lf = toLf(content);
@@ -29,8 +34,11 @@ export function acceptedChecksums(content) {
  * Decide o que aplicar. `files`: nomes presentes no diretório; `contents`: nome → conteúdo;
  * `applied`: nome → checksum registrado em schema_migrations.
  * Retorna `{ errors, pending, alreadyApplied }`; com qualquer erro nada deve ser aplicado.
+ * @param {{ files: string[], contents: Map<string, string>, applied: Map<string, string> }} input
+ * @returns {{ errors: string[], pending: string[], alreadyApplied: string[] }}
  */
 export function planMigrations({ files, contents, applied }) {
+  /** @type {string[]} */
   const errors = [];
   const sqlFiles = files.filter((name) => name.toLowerCase().endsWith(".sql"));
   for (const name of sqlFiles) {
@@ -43,7 +51,9 @@ export function planMigrations({ files, contents, applied }) {
     if (!onDisk.has(name)) errors.push(`Migration registrada sem arquivo correspondente: ${name}.`);
   }
 
+  /** @type {string[]} */
   const pending = [];
+  /** @type {string[]} */
   const alreadyApplied = [];
   for (const name of valid) {
     const recorded = applied.get(name);
@@ -51,7 +61,10 @@ export function planMigrations({ files, contents, applied }) {
       pending.push(name);
       continue;
     }
-    if (!acceptedChecksums(contents.get(name)).has(recorded)) {
+    const content = contents.get(name);
+    if (content === undefined) {
+      errors.push(`Conteúdo da migration ${name} não foi fornecido.`);
+    } else if (!acceptedChecksums(content).has(recorded)) {
       errors.push(`Migration ${name} já aplicada foi alterada (checksum divergente). Crie uma nova migration.`);
     }
     alreadyApplied.push(name);

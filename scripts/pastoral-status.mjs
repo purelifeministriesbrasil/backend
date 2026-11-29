@@ -12,11 +12,13 @@ export const MIN_REASON_LENGTH = 5;
 /**
  * Extrai e valida os argumentos de `set-status <código> <status> --reason "motivo"`.
  * Retorna `{ ok: true, code, status, reason }` ou `{ ok: false, message }`.
+ * @param {string[]} args
+ * @returns {{ ok: true, code: string, status: string, reason: string } | { ok: false, message: string }}
  */
 export function parseSetStatusArgs(args) {
   const reasonIdx = args.indexOf("--reason");
   const reason = reasonIdx === -1 ? undefined : args[reasonIdx + 1];
-  const positional = args.filter((_, i) => i !== reasonIdx && i !== reasonIdx + 1);
+  const positional = args.filter((/** @type {string} */ _, /** @type {number} */ i) => i !== reasonIdx && i !== reasonIdx + 1);
   const [code, status, ...extra] = positional;
 
   if (!code || !status || extra.length > 0) {
@@ -28,9 +30,15 @@ export function parseSetStatusArgs(args) {
   return { ok: true, code, status, reason: reason.trim() };
 }
 
-/** Valida o novo status para o tipo de registro ("triage" | "contact") e o status atual. */
+/**
+ * Valida o novo status para o tipo de registro ("triage" | "contact") e o status atual.
+ * @param {string} kind
+ * @param {string} currentStatus
+ * @param {string} newStatus
+ * @returns {{ ok: true } | { ok: false, message: string }}
+ */
 export function validateStatusChange(kind, currentStatus, newStatus) {
-  const allowed = SETTABLE_STATUSES[kind];
+  const allowed = kind === "triage" || kind === "contact" ? SETTABLE_STATUSES[kind] : undefined;
   if (!allowed) return { ok: false, message: `Tipo de registro desconhecido: ${kind}.` };
   if (newStatus === "purged") {
     return { ok: false, message: "O status 'purged' só é definido pelo expurgo automático, nunca pela CLI." };

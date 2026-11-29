@@ -6,12 +6,20 @@ import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+/**
+ * @param {string} packageJsonText
+ * @returns {string | null} versão exata de `packageManager` (pnpm@X.Y.Z) ou null
+ */
 export function pinnedPnpm(packageJsonText) {
   const match = /^pnpm@(\d+\.\d+\.\d+)$/.exec(JSON.parse(packageJsonText).packageManager ?? "");
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
-/** Retorna os workflows que passam `version` à action pnpm/action-setup. */
+/**
+ * Retorna os workflows que passam `version` à action pnpm/action-setup.
+ * @param {string} workflowsDir
+ * @returns {string[]}
+ */
 export function workflowsWithPnpmVersion(workflowsDir) {
   if (!existsSync(workflowsDir)) return [];
   return readdirSync(workflowsDir)
@@ -20,11 +28,13 @@ export function workflowsWithPnpmVersion(workflowsDir) {
       const lines = readFileSync(join(workflowsDir, f), "utf8").split("\n");
       return lines.some((line, i) => {
         if (!line.includes("pnpm/action-setup")) return false;
+        /** @param {string} s */
         const indent = (s) => s.length - s.trimStart().length;
         // `with:` do mesmo step: procura `version:` até o próximo step (linha "- " com recuo menor ou igual).
         for (let j = i + 1; j < lines.length; j++) {
-          if (lines[j].trim().startsWith("- ") && indent(lines[j]) <= indent(line)) break;
-          if (/^\s+version:/.test(lines[j])) return true;
+          const next = lines[j] ?? "";
+          if (next.trim().startsWith("- ") && indent(next) <= indent(line)) break;
+          if (/^\s+version:/.test(next)) return true;
         }
         return false;
       });
