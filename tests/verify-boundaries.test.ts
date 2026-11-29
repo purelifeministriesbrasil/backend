@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-// @ts-expect-error módulos .mjs de scripts/ sem declarações de tipo
 import { SCANNED_EXTENSIONS, checkSource, findImportSpecifiers, layerOf, listSourceFiles } from "../scripts/verify-boundaries-lib.mjs";
 
 const run = promisify(execFile);

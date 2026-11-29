@@ -22,7 +22,7 @@ describe("aviso à equipe depois da resposta", () => {
   it("triagem responde sem esperar o e-mail quando há defer", async () => {
     const { notifier, finish } = pendingNotifier();
     const deferred: Promise<unknown>[] = [];
-    const uow = { createSubmissionWithConsent: vi.fn(async () => ({ referenceCode: "PLM-AAAA-BBBB", created: true })) };
+    const uow = { createSubmissionWithConsent: vi.fn(async () => ({ submissionId: crypto.randomUUID(), referenceCode: "PLM-AAAA-BBBB", created: true })) };
 
     const result = await submitTriage(triageSubmissionSchema.parse(validTriage), KEY, {
       uow,
@@ -42,7 +42,7 @@ describe("aviso à equipe depois da resposta", () => {
   it("contato responde sem esperar o e-mail quando há defer", async () => {
     const { notifier, finish } = pendingNotifier();
     const deferred: Promise<unknown>[] = [];
-    const repo = { createWithConsent: vi.fn(async () => ({ referenceCode: "CTT-AAAA-BBBB", created: true })) };
+    const repo = { createWithConsent: vi.fn(async () => ({ submissionId: crypto.randomUUID(), referenceCode: "CTT-AAAA-BBBB", created: true })) };
 
     const result = await submitContact(contactSubmissionSchema.parse(validContact), KEY, {
       repo,
@@ -61,7 +61,7 @@ describe("aviso à equipe depois da resposta", () => {
   it("retentativa idempotente (created=false) não agenda novo e-mail", async () => {
     const { notifier } = pendingNotifier();
     const defer = vi.fn(async () => undefined);
-    const uow = { createSubmissionWithConsent: vi.fn(async () => ({ referenceCode: "PLM-AAAA-BBBB", created: false })) };
+    const uow = { createSubmissionWithConsent: vi.fn(async () => ({ submissionId: crypto.randomUUID(), referenceCode: "PLM-AAAA-BBBB", created: false })) };
 
     await submitTriage(triageSubmissionSchema.parse(validTriage), KEY, { uow, notifier, defer });
 

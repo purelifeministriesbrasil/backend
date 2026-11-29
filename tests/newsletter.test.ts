@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import { handleNewsletterConfirmation, handleNewsletterSubscription, handleNewsletterUnsubscribe } from "../src/presentation/forms/newsletter.js";
 import type { NewsletterRepository } from "../src/application/ports/newsletter-repository.js";
 import { randomToken, sha256Hex } from "../src/infrastructure/crypto/hashing.js";
-import { SITE, failTurnstile, jsonRequest, passTurnstile, recordingNotifier } from "./helpers.js";
+import { SITE, at, failTurnstile, jsonRequest, passTurnstile, recordingNotifier } from "./helpers.js";
+
+/** Token do fragmento `#token=` de um link enviado por e-mail. */
+const tokenOf = (url: string): string => at(url.split("#token="), 1);
 
 interface Row {
   status: string;
@@ -106,10 +109,10 @@ describe("POST /api/forms/newsletter", () => {
     expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
     expect(repo.rows.get("leitor@example.com")?.status).toBe("pending");
     expect(notifier.sent).toHaveLength(1);
-    expect(notifier.sent[0].to).toBe("leitor@example.com");
-    expect(links[0]).toMatch(/\/newsletter\/confirmar\/#token=[A-Za-z0-9_-]{43}$/);
+    expect(at(notifier.sent, 0).to).toBe("leitor@example.com");
+    expect(at(links, 0)).toMatch(/\/newsletter\/confirmar\/#token=[A-Za-z0-9_-]{43}$/);
     // O token puro nunca é persistido: só o hash.
-    const token = links[0].split("#token=")[1];
+    const token = tokenOf(at(links, 0));
     expect(repo.rows.get("leitor@example.com")?.tokenHash).toBe(await sha256Hex(token));
   });
 
@@ -184,7 +187,7 @@ describe("POST /api/forms/newsletter", () => {
   it("confirms with a valid token once and rejects reuse", async () => {
     const { links, deps } = setup();
     await handleNewsletterSubscription(jsonRequest("/api/forms/newsletter", payload, { Accept: "application/json" }), env, deps);
-    const token = links[0].split("#token=")[1];
+    const token = tokenOf(at(links, 0));
 
     const confirmDeps = { newsletter: deps.newsletter };
     const ok = await handleNewsletterConfirmation(jsonRequest("/api/forms/newsletter/confirm", { token }), env, confirmDeps);
@@ -201,7 +204,7 @@ describe("POST /api/forms/newsletter", () => {
 describe("POST /api/forms/newsletter/unsubscribe", () => {
   const subscribe = async (ctx: ReturnType<typeof setup>) => {
     await handleNewsletterSubscription(jsonRequest("/api/forms/newsletter", payload, { Accept: "application/json" }), env, ctx.deps);
-    return ctx.unsubLinks[0].split("#token=")[1];
+    return tokenOf(at(ctx.unsubLinks, 0));
   };
   const unsub = (ctx: ReturnType<typeof setup>, token: unknown) =>
     handleNewsletterUnsubscribe(jsonRequest("/api/forms/newsletter/unsubscribe", { token }), env, { newsletter: ctx.deps.newsletter });
@@ -210,10 +213,10 @@ describe("POST /api/forms/newsletter/unsubscribe", () => {
     const ctx = setup();
     const token = await subscribe(ctx);
 
-    expect(ctx.unsubLinks[0]).toMatch(/\/newsletter\/cancelar\/#token=[A-Za-z0-9_-]{43}$/);
-    expect(ctx.notifier.sent[0].text ?? JSON.stringify(ctx.notifier.sent[0])).toContain(`/newsletter/cancelar/#token=${token}`);
+    expect(at(ctx.unsubLinks, 0)).toMatch(/\/newsletter\/cancelar\/#token=[A-Za-z0-9_-]{43}$/);
+    expect(at(ctx.notifier.sent, 0).text).toContain(`/newsletter/cancelar/#token=${token}`);
     expect(ctx.repo.rows.get("leitor@example.com")?.unsubHash).toBe(await sha256Hex(token));
-    expect(token).not.toBe(ctx.links[0].split("#token=")[1]);
+    expect(token).not.toBe(tokenOf(at(ctx.links, 0)));
   });
 
   it("unsubscribes once and answers the same neutral 200 on reuse (idempotent)", async () => {

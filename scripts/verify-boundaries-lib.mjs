@@ -8,7 +8,10 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 /** Extensões de código-fonte varridas em src/. Qualquer outra (json, md…) é ignorada. */
 export const SCANNED_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"];
 
-/** Pacotes proibidos por camada (imports não relativos). */
+/**
+ * Pacotes proibidos por camada (imports não relativos).
+ * @type {Record<string, RegExp[]>}
+ */
 export const FORBIDDEN_PACKAGES = {
   domains: [/^drizzle-orm/, /^postgres$/, /^hono/, /^resend$/, /^@neondatabase\//, /^cloudflare:/],
   application: [/^drizzle-orm/, /^postgres$/, /^hono/, /^resend$/, /^@neondatabase\//, /^cloudflare:/],
@@ -17,7 +20,10 @@ export const FORBIDDEN_PACKAGES = {
   schemas: [/^(?!zod(\/mini)?$).+/],
 };
 
-/** Camadas de destino proibidas para imports relativos. */
+/**
+ * Camadas de destino proibidas para imports relativos.
+ * @type {Record<string, string[]>}
+ */
 export const FORBIDDEN_LAYERS = {
   domains: ["application", "infrastructure", "presentation", "root"],
   application: ["infrastructure", "presentation", "root"],
@@ -25,7 +31,10 @@ export const FORBIDDEN_LAYERS = {
   infrastructure: ["presentation", "root"],
 };
 
-/** Subpastas de infraestrutura proibidas na apresentação (acesso a dados só via composição em src/index.ts). */
+/**
+ * Subpastas de infraestrutura proibidas na apresentação (acesso a dados só via composição em src/index.ts).
+ * @type {string[]}
+ */
 export const FORBIDDEN_INFRA_IN_PRESENTATION = ["db"];
 
 // import … from "x" | export … from "x" | import "x" | import("x"). [^'"]*? atravessa quebras de linha (multilinha, CRLF).
@@ -36,29 +45,44 @@ const IMPORT_RE =
 const REQUIRE_CALL_RE = /(?<![\w$.])require\s*\(/;
 const REQUIRE_SPECIFIER_RE = /(?<![\w$.])require\s*\(\s*["']([^"']+)["']\s*\)/g;
 
-/** Camada de um arquivo em src/: "domains", "application", "infrastructure", "presentation", "schemas" ou "root". */
+/**
+ * Camada de um arquivo em src/: "domains", "application", "infrastructure", "presentation", "schemas" ou "root".
+ * @param {string} srcDir
+ * @param {string} absPath
+ * @returns {string}
+ */
 export function layerOf(srcDir, absPath) {
   const rel = relative(srcDir, absPath).split(sep);
-  return rel.length > 1 ? rel[0] : "root";
+  return rel.length > 1 ? (rel[0] ?? "root") : "root";
 }
 
-/** Todos os especificadores importados por um arquivo (import estático, re-export, dinâmico e require com literal). */
+/**
+ * Todos os especificadores importados por um arquivo (import estático, re-export, dinâmico e require com literal).
+ * @param {string} content
+ * @returns {string[]}
+ */
 export function findImportSpecifiers(content) {
+  /** @type {string[]} */
   const found = [];
   for (const match of content.matchAll(IMPORT_RE)) {
     const specifier = match[1] ?? match[2] ?? match[3];
     if (specifier) found.push(specifier);
   }
-  for (const match of content.matchAll(REQUIRE_SPECIFIER_RE)) found.push(match[1]);
+  for (const match of content.matchAll(REQUIRE_SPECIFIER_RE)) {
+    if (match[1] !== undefined) found.push(match[1]);
+  }
   return found;
 }
 
 /**
  * Violações de um arquivo. `rule` é um identificador estável (testável); `message` é o texto da CLI.
  * Regras: process-env, esm-only, forbidden-package, forbidden-layer, forbidden-infra-in-presentation, escapes-src.
+ * @param {{ srcDir: string, absPath: string, content: string }} input
+ * @returns {{ rule: string, message: string }[]}
  */
 export function checkSource({ srcDir, absPath, content }) {
   const layer = layerOf(srcDir, absPath);
+  /** @type {{ rule: string, message: string }[]} */
   const violations = [];
 
   if (/\bprocess\.env\b/.test(content)) {
@@ -102,7 +126,7 @@ export function checkSource({ srcDir, absPath, content }) {
     }
 
     if (layer === "presentation" && targetLayer === "infrastructure") {
-      const sub = relative(join(srcDir, "infrastructure"), target).split(sep)[0];
+      const sub = relative(join(srcDir, "infrastructure"), target).split(sep)[0] ?? "";
       if (FORBIDDEN_INFRA_IN_PRESENTATION.includes(sub)) {
         violations.push({
           rule: "forbidden-infra-in-presentation",
@@ -115,7 +139,11 @@ export function checkSource({ srcDir, absPath, content }) {
   return violations;
 }
 
-/** Arquivos de código-fonte (por extensão) sob `dir`, recursivamente, em ordem estável. */
+/**
+ * Arquivos de código-fonte (por extensão) sob `dir`, recursivamente, em ordem estável.
+ * @param {string} dir
+ * @returns {string[]}
+ */
 export function listSourceFiles(dir) {
   return readdirSync(dir)
     .sort()

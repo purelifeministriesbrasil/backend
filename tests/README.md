@@ -5,6 +5,10 @@ pnpm test      # tudo (os testes com banco real são pulados sem TEST_DATABASE_U
 pnpm verify    # lint + fronteiras + typecheck + testes
 ```
 
+Os testes são tipados (`tsconfig.test.json`, executado por `pnpm typecheck`) e passam pelo ESLint. Com
+`noUncheckedIndexedAccess`, use `at(lista, i)` e `one(linhas)` de `helpers.ts` em vez de `lista[i]`/`[{ x }]`: eles falham
+com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos nem `@ts-expect-error` para silenciar o compilador.
+
 | Arquivo | Cobre |
 |---|---|
 | `triage.test.ts` | `POST /api/forms/triagem` ponta a ponta, com unidade de trabalho e cifra reais |

@@ -10,6 +10,11 @@ Scripts Node executados fora do Worker. Os que acessam o banco leem as variávei
 | `verify-boundaries.mjs` | `pnpm lint` | CLI: resolve cada import de `src/` e falha se uma camada depender de outra proibida |
 | `verify-boundaries-lib.mjs` | `verify-boundaries.mjs`, `tests/verify-boundaries.test.ts` | Regras puras: camadas e pacotes proibidos, `process.env`, `require()` (o Worker é ESM-only; o ESLint e o `tsc` também barram) e extensões varridas (`.ts .tsx .mts .cts .js .mjs .cjs`) |
 
+## Tipos e lint
+
+Os `.mjs` são verificados por `tsc --checkJs` (`tsconfig.scripts.json`, só tipos do Node) e pelo ESLint. Anote parâmetros e
+retornos com JSDoc (`@param`, `@returns`, `@typedef`); sem `any` nem `@ts-ignore`.
+
 ## Cuidados
 
 - `migrate.mjs` deve usar a conexão **direta** do Neon (sem `-pooler`).

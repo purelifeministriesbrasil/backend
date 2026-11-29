@@ -7,8 +7,14 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * @param {string} root
+ * @returns {string[]} caminhos relativos (com "/") de todos os arquivos sob `root`
+ */
 function listFiles(root) {
+  /** @type {string[]} */
   const out = [];
+  /** @param {string} dir */
   const walk = (dir) => {
     for (const name of readdirSync(dir).sort()) {
       const full = join(dir, name);
@@ -20,9 +26,17 @@ function listFiles(root) {
   return out;
 }
 
+/**
+ * @param {string} root
+ * @param {string} file
+ */
 const read = (root, file) => readFileSync(join(root, file), "utf8").replace(/\r\n/g, "\n");
 
-/** Compara duas árvores de schemas; ignora diferenças de fim de linha. */
+/**
+ * Compara duas árvores de schemas; ignora diferenças de fim de linha.
+ * @param {string} dirA
+ * @param {string} dirB
+ */
 export function compareSchemaDirs(dirA, dirB) {
   const a = new Set(listFiles(dirA));
   const b = new Set(listFiles(dirB));
@@ -33,6 +47,7 @@ export function compareSchemaDirs(dirA, dirB) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  /** @type {string[]} */
   const args = process.argv.slice(2);
   const warnOnly = args.includes("--warn-only");
   const other = args.find((a) => !a.startsWith("--"));
