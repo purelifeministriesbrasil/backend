@@ -14,6 +14,7 @@ com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos n
 | `triage.test.ts` | `POST /api/forms/triagem` ponta a ponta, com unidade de trabalho e cifra reais |
 | `contact.test.ts` | `POST /api/forms/contato` |
 | `newsletter.test.ts` | Inscrição, confirmação dupla e formulário sem JavaScript |
+| `schema-drift.db.test.ts` | Introspecção do banco migrado × `schema.ts` (tabelas, colunas, RLS, índices parciais, CHECK, UNIQUE, FK, PK) |
 | `turnstile.test.ts` | Siteverify: `success`, `hostname` (allowlist exata), `action` por fluxo e todos os caminhos fail-closed (timeout, HTTP, JSON, tipos) |
 | `turnstile-routing.test.ts` | Cada rota pública exige a própria `action` e a allowlist de hostnames; configuração inválida → 503 |
 | `turnstile-composition.test.ts` | `createApp()` com o verificador REAL do Turnstile (só o `fetch` é falso): recusa 403 em hostname/action/HTTP/rede e passa só com resposta válida |
