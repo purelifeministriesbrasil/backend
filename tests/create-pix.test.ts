@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { handleCreatePix } from "../src/presentation/donations/create-pix.js";
 import type { DonationRepository, StoredCharge } from "../src/application/ports/donation-repository.js";
-import type { PaymentGateway } from "../src/application/ports/payment-gateway.js";
+import type { CreatePixInput, PaymentGateway } from "../src/application/ports/payment-gateway.js";
 import { createPixResponseSchema } from "../src/schemas/index.js";
 import { SITE, failTurnstile, jsonRequest, passTurnstile } from "./helpers.js";
 
@@ -50,7 +50,7 @@ function inMemoryDonations(): DonationRepository & { intents: Map<string, { id: 
 function fakeGateway(result: "ok" | "unavailable" | "rejected" = "ok") {
   const gateway = {
     provider: "asaas" as const,
-    createPix: vi.fn(async () =>
+    createPix: vi.fn(async (_input: CreatePixInput) =>
       result === "ok"
         ? {
             ok: true as const,
@@ -144,7 +144,7 @@ describe("POST /api/donations/create-pix (ponta a ponta com portas simuladas)", 
     expect(second.status).toBe(200);
     expect(realSave).toBeDefined();
     // As duas tentativas usam a mesma referência estável: é ela que permite ao Asaas reencontrar a cobrança.
-    const refs = gateway.createPix.mock.calls.map((c) => (c[0] as { externalReference: string }).externalReference);
+    const refs = gateway.createPix.mock.calls.map((c) => c[0].externalReference);
     expect(refs).toHaveLength(2);
     expect(refs[0]).toBe(refs[1]);
   });

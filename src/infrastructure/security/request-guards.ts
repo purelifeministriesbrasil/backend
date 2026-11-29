@@ -42,8 +42,8 @@ export function guardRequest(
 
   const contentType = (request.headers.get("content-type") ?? "")
     .split(";")[0]
-    .trim()
-    .toLowerCase();
+    ?.trim()
+    .toLowerCase() ?? "";
 
   if (!opts.accept.includes(contentType)) {
     return deny(415);

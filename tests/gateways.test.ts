@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { at } from "./helpers.js";
 import { createAsaasGateway } from "../src/infrastructure/payments/asaas.js";
 import { createMercadoPagoGateway } from "../src/infrastructure/payments/mercadopago.js";
 import { hmacSha256Hex } from "../src/infrastructure/crypto/hashing.js";
@@ -50,15 +51,15 @@ describe("Asaas gateway", () => {
       ok: true,
       value: { providerChargeId: "pay_abc", pixCopyPaste: "000201PIX", expiresAt: "2026-10-15T02:59:59.000Z" },
     });
-    expect(calls[0].url).toBe("https://api-sandbox.asaas.com/v3/payments?externalReference=intent-1&billingType=PIX&limit=100");
-    expect(calls[0].init.method).toBe("GET");
-    expect(calls[1].url).toBe("https://api-sandbox.asaas.com/v3/payments");
-    expect((calls[1].init.headers as Record<string, string>).access_token).toBe("asaas_key");
-    const sent = JSON.parse(String(calls[1].init.body));
+    expect(at(calls, 0).url).toBe("https://api-sandbox.asaas.com/v3/payments?externalReference=intent-1&billingType=PIX&limit=100");
+    expect(at(calls, 0).init.method).toBe("GET");
+    expect(at(calls, 1).url).toBe("https://api-sandbox.asaas.com/v3/payments");
+    expect((at(calls, 1).init.headers as Record<string, string>).access_token).toBe("asaas_key");
+    const sent = JSON.parse(String(at(calls, 1).init.body));
     expect(sent).toMatchObject({ customer: "cus_123", billingType: "PIX", value: 50, externalReference: "intent-1" });
     expect(sent.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(calls[2].url).toBe("https://api-sandbox.asaas.com/v3/payments/pay_abc/pixQrCode");
-    expect((calls[1].init.headers as Record<string, string>)["Idempotency-Key"]).toBeUndefined();
+    expect(at(calls, 2).url).toBe("https://api-sandbox.asaas.com/v3/payments/pay_abc/pixQrCode");
+    expect((at(calls, 1).init.headers as Record<string, string>)["Idempotency-Key"]).toBeUndefined();
   });
 
   it("maps 4xx to gateway_rejected and network failures to gateway_unavailable", async () => {
@@ -89,7 +90,7 @@ describe("Asaas gateway", () => {
         if (init.method === "GET" && url.includes("/payments?")) return typeof list === "function" ? list() : list;
         if (init.method === "DELETE") return del();
         if (init.method === "POST") return jsonRes(200, { id: "pay_new" });
-        const id = url.split("/payments/")[1].split("/")[0];
+        const id = url.split("/payments/")[1]?.split("/")[0] ?? "";
         return qr[id] ?? jsonRes(200, { payload: `PIX-${id}`, expirationDate: future });
       });
     }
@@ -121,7 +122,7 @@ describe("Asaas gateway", () => {
         const del = methods.indexOf("DELETE");
         expect(del).toBeGreaterThan(-1);
         expect(del).toBeLessThan(methods.indexOf("POST")); // cancelou antes de criar
-        expect(calls[del].url).toMatch(/\/payments\/pay_(over|exp)$/);
+        expect(at(calls, del).url).toMatch(/\/payments\/pay_(over|exp)$/);
         vi.unstubAllGlobals();
       }
     });
@@ -222,7 +223,7 @@ describe("Asaas gateway", () => {
   });
 
   it("rejects payloads without an event id (no Date.now() fallback that would break idempotency)", async () => {
-    const { id: _id, ...withoutId } = asaasEvent("PAYMENT_RECEIVED");
+    const withoutId = Object.fromEntries(Object.entries(asaasEvent("PAYMENT_RECEIVED")).filter(([key]) => key !== "id"));
     const result = await webhook("whsec_asaas", withoutId);
     expect(result.ok === false && result.error).toBe("malformed_payload");
   });
@@ -257,10 +258,10 @@ describe("Mercado Pago gateway", () => {
       ok: true,
       value: { providerChargeId: "123456789", pixCopyPaste: "000201MP", expiresAt: "2026-10-13T14:00:00.000Z" },
     });
-    const headers = calls[0].init.headers as Record<string, string>;
+    const headers = at(calls, 0).init.headers as Record<string, string>;
     expect(headers["X-Idempotency-Key"]).toBe(key);
     expect(headers.Authorization).toBe("Bearer APP_USR-test");
-    const sent = JSON.parse(String(calls[0].init.body));
+    const sent = JSON.parse(String(at(calls, 0).init.body));
     expect(sent).toMatchObject({ transaction_amount: 12.34, payment_method_id: "pix", payer: { email: "doacoes@purelifeministriesbrasil.org" } });
     expect(sent.date_of_expiration).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}-03:00$/);
   });
@@ -293,7 +294,7 @@ describe("Mercado Pago gateway", () => {
         occurredAt: "2026-10-13T13:05:00.000Z",
       },
     });
-    expect(calls[0].url).toBe("https://api.mercadopago.com/v1/payments/555");
+    expect(at(calls, 0).url).toBe("https://api.mercadopago.com/v1/payments/555");
   });
 
   it("rejects a forged signature without calling the API", async () => {

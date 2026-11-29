@@ -4,7 +4,18 @@ const LAYER_IMPORT_BAN = ["drizzle-orm*", "postgres", "@neondatabase/*", "resend
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "node_modules/**", "drizzle/**", ".wrangler/**", "scripts/**", "tests/**"],
+    // Artefatos gerados e dependências ficam de fora; tests/ e scripts/ são código de verdade e entram no lint.
+    ignores: ["dist/**", "node_modules/**", "drizzle/**", ".wrangler/**", "coverage/**"],
+  },
+  {
+    // Testes e scripts: mesmas regras de qualidade do TypeScript (sem `any`, sem variáveis sem uso). As regras de
+    // Worker (process.env, Math.random, fronteiras) valem só para src/: scripts leem process.env legitimamente.
+    files: ["tests/**/*.ts", "scripts/**/*.mjs"],
+    extends: [tseslint.configs.recommended],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+    },
   },
   {
     files: ["src/**/*.ts"],

@@ -5,6 +5,10 @@ pnpm test      # tudo (os testes com banco real são pulados sem TEST_DATABASE_U
 pnpm verify    # lint + fronteiras + typecheck + testes
 ```
 
+Os testes são tipados (`tsconfig.test.json`, executado por `pnpm typecheck`) e passam pelo ESLint. Com
+`noUncheckedIndexedAccess`, use `at(lista, i)` e `one(linhas)` de `helpers.ts` em vez de `lista[i]`/`[{ x }]`: eles falham
+com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos nem `@ts-expect-error` para silenciar o compilador.
+
 | Arquivo | Cobre |
 |---|---|
 | `triage.test.ts` | `POST /api/forms/triagem` ponta a ponta, com unidade de trabalho e cifra reais |
@@ -15,6 +19,7 @@ pnpm verify    # lint + fronteiras + typecheck + testes
 | `turnstile-composition.test.ts` | `createApp()` com o verificador REAL do Turnstile (só o `fetch` é falso): recusa 403 em hostname/action/HTTP/rede e passa só com resposta válida |
 | `scheduled.test.ts` | `scheduled` do Worker sem banco: sem DATABASE_URL, sem e-mail, banco inacessível, alerta técnico sem PII e tarefa que nunca rejeita |
 | `scheduled.db.test.ts` | `scheduled` com Postgres real: expurgo completo, falha parcial real (tabela renomeada), alerta único, supressão e conexão fechada |
+| `verify-boundaries.test.ts` | Verificador de fronteiras: matriz de camadas, pacotes restritos, import multilinha/dinâmico/re-export, `require()`, extensões, diretórios aninhados e mutantes |
 | `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas |
 | `webhook.test.ts` | Webhooks de pagamento e *lease* de idempotência (ADR-005) |
 | `gateways.test.ts` | Clientes Asaas e Mercado Pago |

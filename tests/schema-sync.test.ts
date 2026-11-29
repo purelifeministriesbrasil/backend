@@ -2,7 +2,6 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-// @ts-expect-error módulo .mjs de scripts/ sem declarações de tipo
 import { compareSchemaDirs } from "../scripts/verify-schema-sync.mjs";
 
 const dirs: string[] = [];
