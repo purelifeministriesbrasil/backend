@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { at } from "./helpers.js";
 import { createPurgeTriageUseCase } from "../src/application/usecases/purge-triage.js";
 
 describe("Triage Cryptographic Purge (§5.5)", () => {
@@ -45,7 +46,7 @@ describe("Triage Cryptographic Purge (§5.5)", () => {
     );
 
     // Validação estrita da regra CHECK (triage_purged_clean)
-    const purged = purgedRecords[0];
+    const purged = at(purgedRecords, 0);
     expect(purged.status).toBe("purged");
     expect(purged.referenceCode).toBeNull();
     expect(purged.contactCiphertext).toBeNull();

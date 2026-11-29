@@ -9,8 +9,11 @@ export function randomKeyB64(bytes = 32): string {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes))));
 }
 
-export function validEnv(overrides: Partial<Env> = {}): Env {
-  return {
+/** Sobrescritas de ambiente: `undefined` remove a chave (simula variável ausente). */
+export type EnvOverrides = { [K in keyof Env]?: Env[K] | undefined };
+
+export function validEnv(overrides: EnvOverrides = {}): Env {
+  const env: Env = {
     PUBLIC_SITE_ORIGIN: SITE,
     ENVIRONMENT: "test",
     DATABASE_URL: "postgresql://user:pass@127.0.0.1:1/unused",
@@ -25,8 +28,28 @@ export function validEnv(overrides: Partial<Env> = {}): Env {
     ASAAS_WEBHOOK_SECRET: "asaas_webhook_secret_test",
     ASAAS_DONATION_CUSTOMER_ID: "cus_000000000001",
     ASAAS_API_BASE_URL: "https://api-sandbox.asaas.com/v3",
-    ...overrides,
   };
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
+  }
+  return env;
+}
+
+/**
+ * Elemento obrigatório de uma lista: falha o teste com mensagem clara em vez de propagar `undefined`
+ * (necessário com noUncheckedIndexedAccess; é uma checagem real, não um cast).
+ */
+export function at<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`esperava um elemento no índice ${index}, mas a lista tem ${items.length}`);
+  return item;
+}
+
+/** Única linha esperada de um resultado SQL. */
+export function one<T>(rows: readonly T[]): T {
+  if (rows.length !== 1) throw new Error(`esperava exatamente 1 linha, recebi ${rows.length}`);
+  return at(rows, 0);
 }
 
 export function jsonRequest(

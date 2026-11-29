@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { one } from "./helpers.js";
 import postgres from "postgres";
 
 const run = promisify(execFile);
@@ -27,7 +28,7 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
     dbUrl = u.toString();
     db = postgres(dbUrl, { max: 1, onnotice: () => {} });
     for (const role of ["anon", "authenticated"]) {
-      const [{ exists }] = await db`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${role}) AS exists`;
+      const { exists } = one(await db`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${role}) AS exists`);
       if (!exists) await db.unsafe(`CREATE ROLE ${role} NOLOGIN`);
     }
     await run(process.execPath, ["scripts/migrate.mjs"], { env: { ...process.env, DATABASE_URL: dbUrl } });
@@ -44,7 +45,7 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
   it("com auditoria funcionando, lista e registra inbox.list", async () => {
     const { stdout } = await inbox("list");
     expect(stdout).toContain("PLM-INBOX-0001");
-    const [{ n }] = await db`SELECT count(*)::int AS n FROM audit_events WHERE action = 'inbox.list'`;
+    const { n } = one(await db`SELECT count(*)::int AS n FROM audit_events WHERE action = 'inbox.list'`);
     expect(n).toBe(1);
   });
 
