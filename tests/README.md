@@ -16,6 +16,9 @@ com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos n
 | `newsletter.test.ts` | Inscrição, confirmação dupla e formulário sem JavaScript |
 | `turnstile.test.ts` | Siteverify: `success`, `hostname` (allowlist exata), `action` por fluxo e todos os caminhos fail-closed (timeout, HTTP, JSON, tipos) |
 | `turnstile-routing.test.ts` | Cada rota pública exige a própria `action` e a allowlist de hostnames; configuração inválida → 503 |
+| `turnstile-composition.test.ts` | `createApp()` com o verificador REAL do Turnstile (só o `fetch` é falso): recusa 403 em hostname/action/HTTP/rede e passa só com resposta válida |
+| `scheduled.test.ts` | `scheduled` do Worker sem banco: sem DATABASE_URL, sem e-mail, banco inacessível, alerta técnico sem PII e tarefa que nunca rejeita |
+| `scheduled.db.test.ts` | `scheduled` com Postgres real: expurgo completo, falha parcial real (tabela renomeada), alerta único, supressão e conexão fechada |
 | `verify-boundaries.test.ts` | Verificador de fronteiras: matriz de camadas, pacotes restritos, import multilinha/dinâmico/re-export, `require()`, extensões, diretórios aninhados e mutantes |
 | `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas |
 | `webhook.test.ts` | Webhooks de pagamento e *lease* de idempotência (ADR-005) |
