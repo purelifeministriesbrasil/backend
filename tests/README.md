@@ -13,7 +13,8 @@ com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos n
 |---|---|
 | `triage.test.ts` | `POST /api/forms/triagem` ponta a ponta, com unidade de trabalho e cifra reais |
 | `contact.test.ts` | `POST /api/forms/contato` |
-| `newsletter.test.ts` | Inscrição, confirmação dupla e formulário sem JavaScript |
+| `newsletter.test.ts` | Inscrição, confirmação dupla, Turnstile obrigatório (fail-closed), fallback sem JavaScript e teto global |
+| `newsletter-quota.db.test.ts` | Teto global de envios atômico entre conexões concorrentes e janela móvel de 24 h (PostgreSQL real) |
 | `schema-drift.db.test.ts` | Introspecção do banco migrado × `schema.ts` (tabelas, colunas, RLS, índices parciais, CHECK, UNIQUE, FK, PK) |
 | `turnstile.test.ts` | Siteverify: `success`, `hostname` (allowlist exata), `action` por fluxo e todos os caminhos fail-closed (timeout, HTTP, JSON, tipos) |
 | `turnstile-routing.test.ts` | Cada rota pública exige a própria `action` e a allowlist de hostnames; configuração inválida → 503 |

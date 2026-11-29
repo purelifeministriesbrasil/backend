@@ -18,6 +18,7 @@ import {
   check,
   unique,
   foreignKey,
+  bigint,
 } from "drizzle-orm/pg-core";
 
 // ───────── Triagem (§5.3) ─────────
@@ -275,6 +276,16 @@ export const newsletterSubscriptions = pgTable(
       sql`${table.purgedAt} IS NOT NULL OR (${table.emailCipher} IS NOT NULL AND ${table.emailIv} IS NOT NULL AND ${table.keyVersion} IS NOT NULL)`
     ),
   ]
+).enableRLS();
+
+// Reservas de envio de confirmação: teto global em janela móvel (drizzle/0005). Só o instante, sem PII.
+export const newsletterSendReservations = pgTable(
+  "newsletter_send_reservations",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    reservedAt: timestamp("reserved_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("news_send_reserved_idx").on(table.reservedAt)]
 ).enableRLS();
 
 // ───────── Auditoria (§5.3 e §6.3) ─────────

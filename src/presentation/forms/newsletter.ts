@@ -11,6 +11,7 @@ import {
   unsubscribeNewsletter,
   type SubscribeNewsletterDeps,
 } from "../../application/usecases/subscribe-newsletter.js";
+import { log } from "../../infrastructure/observability/logger.js";
 import { clientIp, json, logUseCaseFailure, readJson, serviceUnavailable, type TurnstileVerifier } from "../http.js";
 
 const MAX_BYTES = 1024;
@@ -24,8 +25,9 @@ export interface NewsletterDeps {
 /**
  * Inscrição com double opt-in. Resposta sempre neutra (§7.6): não revela se o e-mail já existe,
  * nem diferencia honeypot preenchido de inscrição real.
- * Sem JavaScript (form POST nativo) não há token Turnstile: a proteção é honeypot + origem + cooldown
- * de reenvio; com JavaScript o token é obrigatório quando presente e verificado.
+ * O token Turnstile é obrigatório e verificado ANTES de qualquer gravação ou envio (fail-closed). Um POST nativo
+ * sem JavaScript não tem token: é recusado e redirecionado a /?inscricao=verificacao, sem gravar nem enviar.
+ * Além disso há honeypot, cooldown de reenvio e teto global de confirmações (janela de 24 h, no repositório).
  */
 export async function handleNewsletterSubscription(
   request: Request,
@@ -58,20 +60,32 @@ export async function handleNewsletterSubscription(
     if (data === null) return json(400, { error: "duplicate_parameters" });
   }
 
+  const verificationRedirect = () =>
+    new Response(null, { status: 303, headers: { Location: `${env.PUBLIC_SITE_ORIGIN}/?inscricao=verificacao` } });
+  const tokenMissing = () =>
+    wantsJson
+      ? json(400, { error: "turnstile_required", message: "Complete a verificação de segurança para se inscrever." })
+      : verificationRedirect();
+  const tokenRejected = () =>
+    wantsJson
+      ? json(403, { error: "turnstile_failed", message: "Verificação de segurança falhou. Tente novamente." })
+      : verificationRedirect();
+
   const parsed = newsletterSchema.safeParse(data);
   if (!parsed.success) {
+    // Sem token Turnstile (cliente sem JS ou script): recusa explícita; nada é gravado nem enviado.
+    if (!hasTurnstileToken(data)) return tokenMissing();
     // Honeypot preenchido ou dados inválidos: resposta idêntica à de sucesso para não instruir bots.
     return neutral();
   }
 
-  if (parsed.data.turnstileToken !== undefined) {
-    const human = await deps.turnstile.verify(parsed.data.turnstileToken, clientIp(request));
-    if (!human) {
-      return wantsJson
-        ? json(403, { error: "turnstile_failed", message: "Verificação de segurança falhou. Tente novamente." })
-        : neutral();
-    }
+  let human = false;
+  try {
+    human = await deps.turnstile.verify(parsed.data.turnstileToken, clientIp(request));
+  } catch {
+    human = false; // fail-closed: indisponibilidade do verificador nunca libera o envio
   }
+  if (!human) return tokenRejected();
 
   const result = await subscribeNewsletter(
     { email: parsed.data.email, policyVersion: parsed.data.policyVersion },
@@ -81,8 +95,18 @@ export async function handleNewsletterSubscription(
     logUseCaseFailure("newsletter-subscribe", result);
     return serviceUnavailable();
   }
+  if (result.value.quotaExhausted) {
+    // Resposta idêntica à de sucesso (sem oráculo); nada foi gravado nem enviado.
+    log("warn", "newsletter.global_cap_reached", {});
+  }
 
   return neutral();
+}
+
+function hasTurnstileToken(data: unknown): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  const token = (data as { turnstileToken?: unknown }).turnstileToken;
+  return typeof token === "string" && token.length > 0;
 }
 
 

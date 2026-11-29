@@ -10,6 +10,7 @@ Arquivos SQL aplicados **em ordem alfabética**, uma transação por arquivo, po
 | `0002_supabase_hardening_and_rls.sql` | RLS ligado sem políticas + `REVOKE` das roles públicas, `set_updated_at()` com `search_path` fixo, índices de chaves estrangeiras, idempotência, expurgo de contato e consentimento da newsletter |
 | `0003_newsletter_unsubscribe.sql` | Descadastro da newsletter: colunas `unsubscribe_token_hash` e `unsubscribe_expires_at` e índice único parcial `news_unsubscribe_token_unq` (só o SHA-256 do token é guardado) |
 | `0004_retention_newsletter.sql` | Retenção LGPD: `email_cipher`, `email_iv` e `key_version` passam a aceitar `NULL`, coluna `purged_at`, CHECKs `news_purged_clean` e `news_cipher_present`, e quatro índices de limpeza: `news_unsubscribed_retention_idx`, `news_pending_retention_idx`, `audit_created_idx` e `webhook_received_idx` |
+| `0005_newsletter_send_quota.sql` | `newsletter_send_reservations` (RLS + `REVOKE`): reservas do teto global de e-mails de confirmação da newsletter (janela móvel de 24 h), sem PII |
 
 O nome do `0002` é histórico (o banco começou no Supabase) e foi mantido de propósito: o runner registra nome e
 SHA-256 de cada arquivo em `public.schema_migrations`.

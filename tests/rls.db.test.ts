@@ -19,6 +19,7 @@ const TABLES = [
   "payment_charges",
   "payment_webhook_events",
   "newsletter_subscriptions",
+  "newsletter_send_reservations",
   "audit_events",
 ] as const;
 
@@ -59,6 +60,7 @@ describe.skipIf(!url)("RLS: anon com GRANT explícito continua sem ler nenhuma l
       ) INSERT INTO payment_webhook_events (provider, event_id, event_type, charge_id, signature_ok)
         SELECT 'asaas', 'evt_1', 'PAYMENT_RECEIVED', id, true FROM ch;
       INSERT INTO newsletter_subscriptions (email_hash, email_cipher, email_iv, key_version) VALUES ('h', 'c', 'i', 1);
+      INSERT INTO newsletter_send_reservations (reserved_at) VALUES (now());
       INSERT INTO audit_events (actor, action, entity_type) VALUES ('system', 'test', 'rls');
     `);
 
@@ -76,7 +78,7 @@ describe.skipIf(!url)("RLS: anon com GRANT explícito continua sem ler nenhuma l
     await admin?.end({ timeout: 5 });
   });
 
-  it("anon não é dono, superusuário nem tem BYPASSRLS; RLS está ligada nas 9 tabelas", async () => {
+  it("anon não é dono, superusuário nem tem BYPASSRLS; RLS está ligada nas 10 tabelas", async () => {
     const [role] = await db`SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'anon'`;
     expect(role).toEqual({ rolsuper: false, rolbypassrls: false });
     const rows = await db`

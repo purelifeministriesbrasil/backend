@@ -22,6 +22,10 @@ export interface Env {
   TURNSTILE_ALLOWED_HOSTNAMES?: string;
 
   RESEND_API_KEY?: string;
+  /** Chave Resend exclusiva das mensagens públicas da newsletter; ausente → usa RESEND_API_KEY. */
+  RESEND_NEWSLETTER_API_KEY?: string;
+  /** Teto global de e-mails de confirmação da newsletter por janela móvel de 24 h (padrão 80). */
+  NEWSLETTER_DAILY_CAP?: string;
   EMAIL_FROM?: string;
   STAFF_NOTIFICATION_EMAIL?: string;
 
@@ -197,6 +201,26 @@ export function readEmailConfig(env: Env): EmailConfig {
     staffRecipient: str(env, "STAFF_NOTIFICATION_EMAIL"),
     siteOrigin: env.PUBLIC_SITE_ORIGIN !== "" ? env.PUBLIC_SITE_ORIGIN : undefined,
   };
+}
+
+/** Credencial das mensagens públicas da newsletter: chave dedicada se definida, senão a chave geral. */
+export function readNewsletterEmailConfig(env: Env): EmailConfig {
+  const base = readEmailConfig(env);
+  return nonEmpty(env.RESEND_NEWSLETTER_API_KEY) ? { ...base, apiKey: str(env, "RESEND_NEWSLETTER_API_KEY") } : base;
+}
+
+export const DEFAULT_NEWSLETTER_DAILY_CAP = 80;
+const MAX_NEWSLETTER_DAILY_CAP = 1000;
+
+/** Teto global de confirmações por 24 h. Valor presente porém inválido falha fechado (nunca "sem teto"). */
+export function readNewsletterDailyCap(env: Env): number {
+  if (!nonEmpty(env.NEWSLETTER_DAILY_CAP)) return DEFAULT_NEWSLETTER_DAILY_CAP;
+  const raw = str(env, "NEWSLETTER_DAILY_CAP");
+  const cap = /^[0-9]+$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isInteger(cap) || cap < 1 || cap > MAX_NEWSLETTER_DAILY_CAP) {
+    throw new ConfigError(["NEWSLETTER_DAILY_CAP"], "newsletter");
+  }
+  return cap;
 }
 
 export type PaymentConfig =

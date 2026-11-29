@@ -4,6 +4,8 @@ import {
   isProduction,
   readCryptoConfig,
   readDatabaseUrl,
+  readNewsletterDailyCap,
+  readNewsletterEmailConfig,
   readPaymentConfig,
   readTurnstileConfig,
   readTurnstileSecret,
@@ -119,6 +121,33 @@ describe("Configuração fail-closed", () => {
     for (let i = 0; i < 200; i++) ivs.add((await provider.encrypt("mesmo texto", ctx)).iv);
     expect(ivs.size).toBe(200);
   });
+});
+
+describe("Newsletter: credencial e teto global", () => {
+  it("usa a chave dedicada quando definida e a chave geral como reserva", () => {
+    expect(readNewsletterEmailConfig(validEnv()).apiKey).toBe("re_test_key");
+    expect(readNewsletterEmailConfig(validEnv({ RESEND_NEWSLETTER_API_KEY: " re_news_key " })).apiKey).toBe("re_news_key");
+    expect(readNewsletterEmailConfig(validEnv({ RESEND_NEWSLETTER_API_KEY: "  " })).apiKey).toBe("re_test_key");
+  });
+
+  it("assume 80 por janela de 24 h quando ausente ou vazio", () => {
+    expect(readNewsletterDailyCap(validEnv())).toBe(80);
+    expect(readNewsletterDailyCap(validEnv({ NEWSLETTER_DAILY_CAP: "" }))).toBe(80);
+  });
+
+  it("aceita inteiros de 1 a 1000", () => {
+    expect(readNewsletterDailyCap(validEnv({ NEWSLETTER_DAILY_CAP: "1" }))).toBe(1);
+    expect(readNewsletterDailyCap(validEnv({ NEWSLETTER_DAILY_CAP: " 1000 " }))).toBe(1000);
+  });
+
+  it.each(["0", "-5", "1001", "80.5", "abc", "1e2", "Infinity", "0x10"])(
+    "valor inválido %j falha fechado (nunca remove o teto)",
+    (value) => {
+      expect(configError(() => readNewsletterDailyCap(validEnv({ NEWSLETTER_DAILY_CAP: value }))).invalidKeys).toEqual([
+        "NEWSLETTER_DAILY_CAP",
+      ]);
+    }
+  );
 });
 
 describe("Turnstile: hostnames e action esperados", () => {
