@@ -30,7 +30,7 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
   afterAll(async () => handle.close());
   beforeEach(async () => {
     await handle.db.execute(sql`TRUNCATE payment_webhook_events, payment_charges, donation_intents, triage_consents,
-      triage_submissions, contact_consents, contact_submissions, newsletter_subscriptions, audit_events CASCADE`);
+      triage_submissions, contact_consents, contact_submissions, newsletter_subscriptions, newsletter_send_reservations, audit_events CASCADE`);
   });
 
   const consent = { purpose: "teste", policyVersion: "2026-09-19", originRoute: "/x/", grantedAt: new Date() };
@@ -89,7 +89,7 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
   it("newsletter double opt-in: pending → cooldown → confirm once", async () => {
     const repo = createDrizzleNewsletterRepository(handle.db, enc, hashEmail);
     const now = new Date();
-    const base = { email: "leitor@example.com", policyVersion: "2026-09-19", consentedAt: now, confirmExpiresAt: new Date(now.getTime() + 3_600_000), unsubscribeTokenHash: await sha256Hex("unsub-0"), unsubscribeExpiresAt: new Date(now.getTime() + 86_400_000), resendCooldownSeconds: 900, now };
+    const base = { email: "leitor@example.com", policyVersion: "2026-09-19", consentedAt: now, confirmExpiresAt: new Date(now.getTime() + 3_600_000), unsubscribeTokenHash: await sha256Hex("unsub-0"), unsubscribeExpiresAt: new Date(now.getTime() + 86_400_000), resendCooldownSeconds: 900, sendQuota: { limit: 1000, windowSeconds: 86_400 }, now };
     const hash1 = await sha256Hex("token-1");
 
     expect(await repo.upsertPending({ ...base, confirmTokenHash: hash1 })).toEqual({ kind: "confirmation_required" });
@@ -114,7 +114,7 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
       confirmExpiresAt: new Date(now.getTime() + 3_600_000),
       unsubscribeTokenHash: unsub1,
       unsubscribeExpiresAt: new Date(now.getTime() + 86_400_000),
-      resendCooldownSeconds: 0,
+      resendCooldownSeconds: 0, sendQuota: { limit: 1000, windowSeconds: 86_400 },
       now,
     };
     await repo.upsertPending(base);
@@ -276,7 +276,7 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
       confirmExpiresAt: new Date(now.getTime() + 48 * 3_600_000),
       unsubscribeTokenHash: "u1",
       unsubscribeExpiresAt: new Date(now.getTime() + 180 * 86_400_000),
-      resendCooldownSeconds: 0,
+      resendCooldownSeconds: 0, sendQuota: { limit: 1000, windowSeconds: 86_400 },
       now,
     };
     expect(await repo.upsertPending(base)).toEqual({ kind: "confirmation_required" });
