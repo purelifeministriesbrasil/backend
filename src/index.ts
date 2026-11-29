@@ -310,7 +310,8 @@ export default {
     return app.fetch(request, env, ctx);
   },
 
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  // Só `waitUntil` é usado: declarar o mínimo mantém o contrato honesto e deixa o handler testável sem simular o runtime inteiro.
+  async scheduled(_event: ScheduledController, env: Env, ctx: Pick<ExecutionContext, "waitUntil">): Promise<void> {
     let handle: DbHandle;
     try {
       handle = createDbClient(readDatabaseUrl(env));
