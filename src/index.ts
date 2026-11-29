@@ -21,7 +21,7 @@ import {
   readDatabaseUrl,
   readEmailConfig,
   readPaymentConfig,
-  readTurnstileSecret,
+  readTurnstileConfig,
   type Env,
 } from "./infrastructure/config/env.js";
 import { createAesGcmProvider } from "./infrastructure/crypto/aes-gcm.js";
@@ -38,14 +38,20 @@ import { createDrizzlePurgeAlertLog } from "./infrastructure/db/purge-alert-log.
 import { createResendNotifier } from "./infrastructure/email/resend.js";
 import { createDrizzleRetentionRepository } from "./infrastructure/db/retention-repository.js";
 import { createPaymentGateway } from "./infrastructure/payments/factory.js";
-import { verifyTurnstileToken } from "./infrastructure/security/turnstile.js";
+import { TURNSTILE_ACTIONS, verifyTurnstileToken, type TurnstileAction } from "./infrastructure/security/turnstile.js";
+import type { BotProtectionExpectations } from "./application/ports/bot-protection.js";
 import { errorCode, log } from "./infrastructure/observability/logger.js";
 import type { EncryptionProvider } from "./application/ports/encryption-provider.js";
 import type { Notifier } from "./application/ports/notifier.js";
 
 export type { Env } from "./infrastructure/config/env.js";
 
-type VerifyTurnstileFn = (token: string, secret: string, ip?: string) => Promise<boolean>;
+type VerifyTurnstileFn = (
+  token: string,
+  secret: string,
+  ip?: string,
+  expectations?: BotProtectionExpectations
+) => Promise<boolean>;
 
 export interface AppOptions {
   /** Permite aos testes substituir a chamada à API siteverify. */
@@ -94,9 +100,14 @@ class RequestServices {
     }
   }
 
-  get turnstile(): TurnstileVerifier {
-    const secret = readTurnstileSecret(this.env);
-    return { verify: (token, ip) => this.verifyTurnstile(token, secret, ip) };
+  /**
+   * Verificador já amarrado ao fluxo: além do `success`, a resposta do Siteverify precisa trazer a `action` do
+   * formulário e um hostname autorizado (P3-SEC-007).
+   */
+  turnstileFor(action: TurnstileAction): TurnstileVerifier {
+    const { secret, hostnames, requireAction } = readTurnstileConfig(this.env);
+    const expectations: BotProtectionExpectations = { action, hostnames, requireAction };
+    return { verify: (token, ip) => this.verifyTurnstile(token, secret, ip, expectations) };
   }
 
   /** Falha cedo (ConfigError → 503) se banco ou criptografia não estiverem configurados. */
@@ -192,7 +203,7 @@ export function createApp(options: AppOptions = {}) {
     // Valida a configuração antes de consumir o token Turnstile (de uso único) do usuário.
     s.assertStorageConfigured();
     return handleTriageSubmission(c.req.raw, c.env, {
-      turnstile: s.turnstile,
+      turnstile: s.turnstileFor(TURNSTILE_ACTIONS.triage),
       triage: () => ({
         uow: createTriageUnitOfWork(s.db, s.enc),
         notifier: s.optionalNotifier,
@@ -205,7 +216,7 @@ export function createApp(options: AppOptions = {}) {
     const s = c.get("services");
     s.assertStorageConfigured();
     return handleContactSubmission(c.req.raw, c.env, {
-      turnstile: s.turnstile,
+      turnstile: s.turnstileFor(TURNSTILE_ACTIONS.contact),
       contact: () => ({
         repo: createDrizzleContactRepository(s.db, s.enc),
         notifier: s.optionalNotifier,
@@ -220,7 +231,7 @@ export function createApp(options: AppOptions = {}) {
     s.assertStorageConfigured();
     const origin = c.env.PUBLIC_SITE_ORIGIN;
     return handleNewsletterSubscription(c.req.raw, c.env, {
-      turnstile: s.turnstile,
+      turnstile: s.turnstileFor(TURNSTILE_ACTIONS.newsletter),
       newsletter: () => ({
         repo: createDrizzleNewsletterRepository(s.db, s.enc, s.hashEmail),
         notifier: createResendNotifier(emailConfig),
@@ -258,7 +269,7 @@ export function createApp(options: AppOptions = {}) {
     const gateway = createPaymentGateway(readPaymentConfig(c.env));
     s.assertStorageConfigured();
     return handleCreatePix(c.req.raw, c.env, {
-      turnstile: s.turnstile,
+      turnstile: s.turnstileFor(TURNSTILE_ACTIONS.donation),
       donations: () => ({ gateway, repo: createDrizzleDonationRepository(s.db, s.enc, s.hashEmail) }),
     });
   });

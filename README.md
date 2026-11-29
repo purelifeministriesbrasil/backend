@@ -131,6 +131,7 @@ Cada pasta principal tem seu `README.md`: [drizzle](drizzle/README.md), [scripts
 | `PUBLIC_SITE_ORIGIN`, `ENVIRONMENT`, `PIX_EXPIRATION_MINUTES`, `TRIAGE_KEY_CURRENT_VERSION`, `EMAIL_FROM`, `STAFF_NOTIFICATION_EMAIL`, `RATE_LIMIT_MODE` | var | `wrangler.toml` → `[vars]` |
 | `PAYMENT_PROVIDER` (`asaas` \| `mercadopago`), `ASAAS_API_BASE_URL` | var | `wrangler.toml` (hoje ausentes: pagamentos em `503`) |
 | `DATABASE_URL`, `TRIAGE_KEY_V1`, `HASH_PEPPER`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY` | secret | `wrangler secret put` |
+| `TURNSTILE_ALLOWED_HOSTNAMES` (opcional) | var | `wrangler.toml` → `[vars]`; hostnames extras (ex.: `www`) aceitos na resposta do Turnstile, separados por vírgula. O hostname de `PUBLIC_SITE_ORIGIN` sempre vale; valor inválido → `503` |
 | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET`, `ASAAS_DONATION_CUSTOMER_ID` ou `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_PAYER_FALLBACK_EMAIL` | secret | `wrangler secret put`, só com o provedor ligado |
 | `HYPERDRIVE`, `RL_CONTACT`, `RL_TRIAGE`, `RL_NEWSLETTER`, `RL_DONATION` | binding | `wrangler.toml` |
 | Todos os acima, para desenvolvimento | local | `.dev.vars` (fora do Git) |
