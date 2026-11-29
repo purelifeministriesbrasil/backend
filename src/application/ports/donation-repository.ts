@@ -20,6 +20,8 @@ export interface DonationIntentRecord {
   existingCharge: StoredCharge | null;
 }
 
+export type ChargeCreationClaim = { claimed: true; token: string } | { claimed: false };
+
 export interface DonationRepository {
   /** Cria a intenção pela `idempotencyKey` ou devolve a existente com sua cobrança, se houver. */
   findOrCreateIntent(input: {
@@ -34,11 +36,16 @@ export interface DonationRepository {
   findFirstCharge(intentId: string): Promise<StoredCharge | null>;
 
   /**
-   * Exclusão mútua por intenção: chamadas concorrentes com a mesma intenção executam `work` uma de cada vez.
-   * `work` recebe o repositório a usar dentro do bloqueio (na transação, no adaptador SQL); quem espera
-   * enxerga o que o anterior gravou. Falha ao obter o bloqueio lança exceção.
+   * Reserva a criação da 1ª cobrança (lease), de forma atômica e SEM transação aberta durante a chamada ao provedor.
+   * Só reserva se a intenção ainda não tem cobrança e não há lease vigente (o prazo usa o relógio do banco).
+   * Lease expirado significa que o titular anterior morreu ou demorou: quem reserva depois assume, e o provedor
+   * reconcilia (`X-Idempotency-Key` no Mercado Pago, `externalReference` no Asaas). O `token` devolvido identifica
+   * o titular (fencing): só ele consegue liberar o lease.
    */
-  withCreationLock<T>(intentId: string, work: (repo: DonationRepository) => Promise<T>): Promise<T>;
+  claimChargeCreation(intentId: string, leaseMs: number): Promise<ChargeCreationClaim>;
+
+  /** Libera o lease apenas se `token` ainda for o do titular. `false` = o lease já era de outro (ou foi liberado). */
+  releaseChargeCreation(intentId: string, token: string): Promise<boolean>;
 
   /** Grava a 1ª cobrança da intenção; em corrida concorrente devolve a que venceu. */
   saveFirstCharge(input: {

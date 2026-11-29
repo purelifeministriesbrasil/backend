@@ -1,5 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import type {
+  ChargeCreationClaim,
   ChargeRepository,
   DonationRepository,
   StoredCharge,
@@ -25,24 +26,11 @@ function toStoredCharge(row: ChargeRow): StoredCharge {
   };
 }
 
-export interface CreationLockOptions {
-  /** Quanto tempo uma requisição espera pelo bloqueio da intenção (padrão 15 s). */
-  lockTimeoutMs?: number;
-  /**
-   * Teto para a transação ficar ociosa (as chamadas ao gateway acontecem sob o bloqueio, sem comandos SQL).
-   * Se o Worker morrer no meio, o Postgres encerra a sessão e libera o bloqueio e a conexão (padrão 60 s).
-   */
-  idleInTransactionTimeoutMs?: number;
-}
-
 export function createDrizzleDonationRepository(
-  db: Pick<Database, "select" | "insert" | "transaction" | "execute">,
+  db: Pick<Database, "select" | "insert" | "update">,
   enc: EncryptionProvider,
-  hashEmail: KeyedHasher,
-  lock: CreationLockOptions = {}
+  hashEmail: KeyedHasher
 ): DonationRepository {
-  const lockTimeoutMs = Math.floor(lock.lockTimeoutMs ?? 15_000);
-  const idleInTxMs = Math.floor(lock.idleInTransactionTimeoutMs ?? 60_000);
   async function firstCharge(intentId: string): Promise<StoredCharge | null> {
     const [row] = await db
       .select()
@@ -97,14 +85,40 @@ export function createDrizzleDonationRepository(
 
     findFirstCharge: firstCharge,
 
-    async withCreationLock(intentId, work) {
-      return db.transaction(async (tx) => {
-        // Bloqueio consultivo da transação, liberado no commit/rollback. O timeout evita espera indefinida.
-        await tx.execute(sql.raw(`SET LOCAL lock_timeout = ${lockTimeoutMs}`));
-        await tx.execute(sql.raw(`SET LOCAL idle_in_transaction_session_timeout = ${idleInTxMs}`));
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`donation_intent:${intentId}`}, 0))`);
-        return work(createDrizzleDonationRepository(tx, enc, hashEmail, lock));
-      });
+    async claimChargeCreation(intentId, leaseMs): Promise<ChargeCreationClaim> {
+      const token = crypto.randomUUID();
+      // Uma única instrução atômica (sem transação aberta durante a chamada ao provedor): reserva só se não houver
+      // lease vigente nem cobrança. `now()` é o relógio do banco, comum a todas as instâncias do Worker.
+      const [row] = await db
+        .update(donationIntents)
+        .set({
+          chargeCreationToken: token,
+          chargeCreationLeaseUntil: sql`now() + make_interval(secs => ${leaseMs / 1000})`,
+        })
+        .where(
+          and(
+            eq(donationIntents.id, intentId),
+            or(isNull(donationIntents.chargeCreationLeaseUntil), lte(donationIntents.chargeCreationLeaseUntil, sql`now()`)),
+            notExists(
+              db
+                .select({ one: sql`1` })
+                .from(paymentCharges)
+                .where(and(eq(paymentCharges.donationIntentId, intentId), eq(paymentCharges.attemptNumber, 1)))
+            )
+          )
+        )
+        .returning({ token: donationIntents.chargeCreationToken });
+      return row?.token ? { claimed: true, token: row.token } : { claimed: false };
+    },
+
+    async releaseChargeCreation(intentId, token) {
+      // Fencing: só o titular atual (mesmo token) libera; um titular atrasado não derruba o lease de quem assumiu.
+      const rows = await db
+        .update(donationIntents)
+        .set({ chargeCreationToken: null, chargeCreationLeaseUntil: null })
+        .where(and(eq(donationIntents.id, intentId), eq(donationIntents.chargeCreationToken, token)))
+        .returning({ id: donationIntents.id });
+      return rows.length > 0;
     },
 
     async saveFirstCharge({ intentId, provider, providerChargeId, amountCents, pixCopyPaste, expiresAt }) {

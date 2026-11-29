@@ -6,6 +6,7 @@ import {
   internalError,
   json,
   missingIdempotencyKey,
+  NO_STORE,
   readJson,
   turnstileFailed,
   validationFailed,
@@ -41,6 +42,12 @@ export async function handleCreatePix(
   switch (result.error) {
     case "idempotency_conflict":
       return json(409, { error: result.error, message: "Recarregue a página e gere uma nova doação." });
+    case "charge_in_progress":
+      // A mesma Idempotency-Key deve ser reenviada: a criação da cobrança está em andamento em outra requisição.
+      return new Response(
+        JSON.stringify({ error: result.error, message: "Sua doação está sendo preparada. Tente novamente em instantes." }),
+        { status: 409, headers: { ...NO_STORE, "Retry-After": "2" } }
+      );
     case "gateway_rejected":
       return json(502, {
         error: result.error,

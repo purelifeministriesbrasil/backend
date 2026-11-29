@@ -3,22 +3,40 @@ import { handleCreatePix } from "../src/presentation/donations/create-pix.js";
 import type { DonationRepository, StoredCharge } from "../src/application/ports/donation-repository.js";
 import type { CreatePixInput, PaymentGateway } from "../src/application/ports/payment-gateway.js";
 import { createPixResponseSchema } from "../src/schemas/index.js";
+import { createPixCharge } from "../src/application/usecases/create-pix-charge.js";
 import { SITE, failTurnstile, jsonRequest, passTurnstile } from "./helpers.js";
 
-function inMemoryDonations(): DonationRepository & { intents: Map<string, { id: string; amountCents: number; frequency: "one_time" | "monthly" }>; charges: Map<string, StoredCharge> } {
+/** Repositório em memória com lease (claim/release com token) e relógio falso: `advance` faz o tempo passar. */
+function inMemoryDonations(): DonationRepository & { advance(ms: number): void; leaseOf(intentId: string): { token: string; until: number } | undefined; intents: Map<string, { id: string; amountCents: number; frequency: "one_time" | "monthly" }>; charges: Map<string, StoredCharge> } {
   const intents = new Map<string, { id: string; amountCents: number; frequency: "one_time" | "monthly" }>();
   const charges = new Map<string, StoredCharge>();
-  let tail: Promise<unknown> = Promise.resolve();
-  const repo: DonationRepository & { intents: typeof intents; charges: typeof charges } = {
+  const leases = new Map<string, { token: string; until: number }>();
+  let clock = 0;
+  const repo: DonationRepository & {
+    advance(ms: number): void;
+    leaseOf(intentId: string): { token: string; until: number } | undefined;
+    intents: typeof intents;
+    charges: typeof charges;
+  } = {
     intents,
     charges,
+    advance: (ms: number) => void (clock += ms),
+    leaseOf: (intentId: string) => leases.get(intentId),
     findFirstCharge: vi.fn(async (intentId: string) => charges.get(intentId) ?? null),
-    // Exclusão mútua em memória, como o bloqueio consultivo do Postgres: um `work` por vez.
-    withCreationLock: (async <T,>(_intentId: string, work: (r: DonationRepository) => Promise<T>) => {
-      const run = tail.then(() => work(repo));
-      tail = run.catch(() => undefined);
-      return run;
-    }) as DonationRepository["withCreationLock"],
+    // Mesma regra do UPDATE condicional do Postgres: sem cobrança e sem lease vigente.
+    claimChargeCreation: vi.fn(async (intentId: string, leaseMs: number) => {
+      const lease = leases.get(intentId);
+      if (charges.has(intentId) || (lease && lease.until > clock)) return { claimed: false as const };
+      const token = crypto.randomUUID();
+      leases.set(intentId, { token, until: clock + leaseMs });
+      return { claimed: true as const, token };
+    }),
+    // Fencing: só o titular atual (mesmo token) libera.
+    releaseChargeCreation: vi.fn(async (intentId: string, token: string) => {
+      if (leases.get(intentId)?.token !== token) return false;
+      leases.delete(intentId);
+      return true;
+    }),
     findOrCreateIntent: vi.fn(async ({ idempotencyKey, amountCents, frequency }) => {
       const existing = intents.get(idempotencyKey);
       if (existing) {
@@ -112,7 +130,7 @@ describe("POST /api/donations/create-pix (ponta a ponta com portas simuladas)", 
       return original(...args);
     });
     const key = crypto.randomUUID();
-    const deps = { turnstile: passTurnstile, donations: () => ({ gateway, repo }) };
+    const deps = { turnstile: passTurnstile, donations: () => ({ gateway, repo, pollIntervalMs: 5 }) };
 
     const [a, b] = await Promise.all([
       handleCreatePix(jsonRequest("/api/donations/create-pix", body, { "Idempotency-Key": key }), env, deps),
@@ -147,6 +165,83 @@ describe("POST /api/donations/create-pix (ponta a ponta com portas simuladas)", 
     const refs = gateway.createPix.mock.calls.map((c) => c[0].externalReference);
     expect(refs).toHaveLength(2);
     expect(refs[0]).toBe(refs[1]);
+  });
+
+  it("a concurrent request that waits too long gets 409 charge_in_progress with Retry-After, and the retry replays", async () => {
+    const repo = inMemoryDonations();
+    const gateway = fakeGateway();
+    const original = gateway.createPix.getMockImplementation()!;
+    gateway.createPix.mockImplementation(async (...args: Parameters<typeof original>) => {
+      await new Promise((r) => setTimeout(r, 80));
+      return original(...args);
+    });
+    const key = crypto.randomUUID();
+    const deps = { turnstile: passTurnstile, donations: () => ({ gateway, repo, maxWaitMs: 10, pollIntervalMs: 5 }) };
+
+    const [holder, waiter] = await Promise.all([
+      handleCreatePix(jsonRequest("/api/donations/create-pix", body, { "Idempotency-Key": key }), env, deps),
+      handleCreatePix(jsonRequest("/api/donations/create-pix", body, { "Idempotency-Key": key }), env, deps),
+    ]);
+    expect(holder.status).toBe(200);
+    expect(waiter.status).toBe(409);
+    expect(waiter.headers.get("Retry-After")).toBe("2");
+    expect(waiter.headers.get("Cache-Control")).toBe("no-store");
+    expect(((await waiter.json()) as { error: string }).error).toBe("charge_in_progress");
+
+    const retry = await handleCreatePix(jsonRequest("/api/donations/create-pix", body, { "Idempotency-Key": key }), env, deps);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(await holder.json());
+    expect(gateway.createPix).toHaveBeenCalledTimes(1);
+  });
+
+  it("a gateway failure releases the lease, so the retry can create immediately", async () => {
+    const repo = inMemoryDonations();
+    const gateway = fakeGateway("unavailable");
+    const key = crypto.randomUUID();
+    const first = await createPixCharge({ amountCents: 5000, frequency: "one_time", turnstileToken: "t".repeat(20) }, key, { gateway, repo });
+    expect(first.ok).toBe(false);
+    expect(repo.leaseOf([...repo.intents.values()][0]!.id)).toBeUndefined();
+
+    const healthy = fakeGateway();
+    const second = await createPixCharge({ amountCents: 5000, frequency: "one_time", turnstileToken: "t".repeat(20) }, key, { gateway: healthy, repo });
+    expect(second.ok).toBe(true);
+    expect(healthy.createPix).toHaveBeenCalledTimes(1);
+  });
+
+  it("lease held by a dead holder blocks only until it expires; then the next request takes over", async () => {
+    const repo = inMemoryDonations();
+    const gateway = fakeGateway();
+    const key = crypto.randomUUID();
+    const input = { amountCents: 5000, frequency: "one_time", turnstileToken: "t".repeat(20) } as const;
+
+    // Titular que "morreu": reservou e nunca liberou nem gravou.
+    const intent = await repo.findOrCreateIntent({ idempotencyKey: key, amountCents: 5000, frequency: "one_time" });
+    const dead = await repo.claimChargeCreation(intent.intentId, 60_000);
+    expect(dead.claimed).toBe(true);
+
+    // Dentro do lease: nada de cobrança nova, e o tempo de espera passa no relógio falso (sem esperar de verdade).
+    const blocked = await createPixCharge(input, key, { gateway, repo, maxWaitMs: 2_000, pollIntervalMs: 500, wait: async (ms) => repo.advance(ms) });
+    expect(blocked).toMatchObject({ ok: false, error: "charge_in_progress" });
+    expect(gateway.createPix).not.toHaveBeenCalled();
+
+    // Lease vencido: assume e conclui (o provedor reconcilia por externalReference/X-Idempotency-Key).
+    repo.advance(60_000);
+    const takeover = await createPixCharge(input, key, { gateway, repo });
+    expect(takeover.ok).toBe(true);
+    expect(gateway.createPix).toHaveBeenCalledTimes(1);
+  });
+
+  it("fencing: a late holder cannot release the lease of whoever took over", async () => {
+    const repo = inMemoryDonations();
+    const intent = await repo.findOrCreateIntent({ idempotencyKey: crypto.randomUUID(), amountCents: 5000, frequency: "one_time" });
+    const late = await repo.claimChargeCreation(intent.intentId, 1_000);
+    repo.advance(1_001);
+    const current = await repo.claimChargeCreation(intent.intentId, 60_000);
+    if (!late.claimed || !current.claimed) throw new Error("as duas reservas deveriam ter sido concedidas");
+
+    expect(await repo.releaseChargeCreation(intent.intentId, late.token)).toBe(false);
+    expect(repo.leaseOf(intent.intentId)?.token).toBe(current.token);
+    expect(await repo.releaseChargeCreation(intent.intentId, current.token)).toBe(true);
   });
 
   it("returns 409 when the same idempotency key is reused for a different amount", async () => {
