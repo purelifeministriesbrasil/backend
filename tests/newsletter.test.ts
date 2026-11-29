@@ -155,7 +155,7 @@ describe("POST /api/forms/newsletter", () => {
   it("rejects a JSON request without Turnstile token (400) with no persistence, no e-mail and no verification call", async () => {
     const verify = vi.fn(async () => true);
     const { repo, notifier, deps } = setup({ verify });
-    const { turnstileToken: _omitted, ...withoutToken } = payload;
+    const withoutToken = { email: payload.email, policyVersion: payload.policyVersion };
     const res = await handleNewsletterSubscription(
       jsonRequest("/api/forms/newsletter", withoutToken, { Accept: "application/json" }),
       env,

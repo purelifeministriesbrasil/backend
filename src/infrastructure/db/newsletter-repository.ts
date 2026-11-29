@@ -42,10 +42,11 @@ export function createDrizzleNewsletterRepository(
           await tx
             .delete(newsletterSendReservations)
             .where(lte(newsletterSendReservations.reservedAt, sql`now() - make_interval(secs => ${sendQuota.windowSeconds})`));
-          const [{ used }] = await tx
+          const [row] = await tx
             .select({ used: sql<number>`count(*)::int` })
             .from(newsletterSendReservations);
-          return used < sendQuota.limit;
+          // Fail-closed: sem contagem não há como provar que ainda existe cota.
+          return row !== undefined && row.used < sendQuota.limit;
         };
         const reserve = async (): Promise<void> => {
           await tx.insert(newsletterSendReservations).values({});
