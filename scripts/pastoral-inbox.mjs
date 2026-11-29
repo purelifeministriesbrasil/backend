@@ -14,30 +14,61 @@ import postgres from "postgres";
 import { parseSetStatusArgs, validateStatusChange } from "./pastoral-status.mjs";
 
 const [command, ...args] = process.argv.slice(2);
+/**
+ * @param {string} name
+ * @returns {string | undefined}
+ */
 const flag = (name) => {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
 };
 
+/**
+ * Encerra o processo com erro. `never` permite ao tsc estreitar os tipos depois de cada `fail(...)`.
+ * @param {string} message
+ * @returns {never}
+ */
 function fail(message) {
   console.error(`[pastoral-inbox] ${message}`);
   process.exit(1);
 }
 
-const { DATABASE_URL, OPERATOR } = process.env;
-if (!DATABASE_URL) fail("DATABASE_URL não definido.");
-if (!OPERATOR) fail("OPERATOR (identificação de quem acessa) é obrigatório para auditoria.");
+/**
+ * Lê uma variável de ambiente obrigatória; sem ela, encerra com a mensagem dada.
+ * @param {string} name
+ * @param {string} message
+ * @returns {string}
+ */
+function requireEnv(name, message) {
+  const value = process.env[name];
+  if (!value) fail(message);
+  return value;
+}
 
-const keys = new Map(
-  Object.entries(process.env)
-    .filter(([k, v]) => /^TRIAGE_KEY_V\d+$/.test(k) && v)
-    .map(([k, v]) => [Number(k.slice("TRIAGE_KEY_V".length)), Buffer.from(v, "base64")])
-);
+const DATABASE_URL = requireEnv("DATABASE_URL", "DATABASE_URL não definido.");
+const OPERATOR = requireEnv("OPERATOR", "OPERATOR (identificação de quem acessa) é obrigatório para auditoria.");
 
+/** @type {Map<number, Buffer>} versão da chave → chave AES-256 em bytes */
+const keys = new Map();
+for (const [name, value] of Object.entries(process.env)) {
+  if (value && /^TRIAGE_KEY_V\d+$/.test(name)) {
+    keys.set(Number(name.slice("TRIAGE_KEY_V".length)), Buffer.from(value, "base64"));
+  }
+}
+
+/**
+ * @param {string} ciphertext
+ * @param {string} iv
+ * @param {number} keyVersion
+ * @param {string} entityType
+ * @param {string} entityId
+ * @param {string} field
+ * @returns {Promise<string>}
+ */
 async function decrypt(ciphertext, iv, keyVersion, entityType, entityId, field) {
   const raw = keys.get(keyVersion);
   if (!raw || raw.length !== 32) throw new Error(`Chave TRIAGE_KEY_V${keyVersion} ausente ou inválida.`);
-  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const key = await crypto.subtle.importKey("raw", new Uint8Array(raw), "AES-GCM", false, ["decrypt"]);
   const plain = await crypto.subtle.decrypt(
     {
       name: "AES-GCM",
@@ -53,11 +84,21 @@ async function decrypt(ciphertext, iv, keyVersion, entityType, entityId, field) 
 
 const sql = postgres(DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
 
+/**
+ * @param {string} action
+ * @param {string} entityType
+ * @param {string | null} entityId
+ * @param {string | null | undefined} reason
+ */
 async function audit(action, entityType, entityId, reason) {
   await sql`INSERT INTO audit_events (actor, actor_role, action, reason, entity_type, entity_id)
             VALUES (${OPERATOR}, 'pastoral', ${action}, ${reason ?? null}, ${entityType}, ${entityId})`;
 }
 
+/**
+ * @param {string} code
+ * @returns {Promise<{ kind: "triage" | "contact", row: import("postgres").Row } | null>}
+ */
 async function findByCode(code) {
   const [triage] = await sql`SELECT * FROM triage_submissions WHERE reference_code = ${code}`;
   if (triage) return { kind: "triage", row: triage };

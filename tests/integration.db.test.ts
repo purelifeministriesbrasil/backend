@@ -14,7 +14,7 @@ import { createDrizzlePurgeRepository } from "../src/infrastructure/db/purge-rep
 import { handleScheduledPurge } from "../src/presentation/cron/purge.js";
 import { createDrizzlePurgeAlertLog } from "../src/infrastructure/db/purge-alert-log.js";
 import { createDrizzleRetentionRepository } from "../src/infrastructure/db/retention-repository.js";
-import { randomKeyB64 } from "./helpers.js";
+import { at, randomKeyB64 } from "./helpers.js";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -64,7 +64,7 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
     expect(Number(row.consents)).toBe(1);
 
     const decrypted = await enc.decrypt(
-      { ciphertext: String(row.contact_ciphertext), iv: (await handle.db.execute(sql`SELECT contact_iv FROM triage_submissions`))[0].contact_iv as string, keyVersion: 1, algorithm: "AES-256-GCM" },
+      { ciphertext: String(row.contact_ciphertext), iv: at(await handle.db.execute(sql`SELECT contact_iv FROM triage_submissions`), 0).contact_iv as string, keyVersion: 1, algorithm: "AES-256-GCM" },
       { entityType: "triage_submission", entityId: first.submissionId, field: "contact" }
     );
     expect(decrypted).toBe('{"fullName":"Fulano"}');
@@ -125,9 +125,12 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
     expect(await repo.unsubscribe(unsub1, now)).toBe(true);
     expect(await repo.unsubscribe(unsub1, now)).toBe(false); // uso único
 
-    const [row] = (await handle.db.execute(
-      sql`SELECT status, unsubscribed_at, unsubscribe_token_hash, confirm_token_hash FROM newsletter_subscriptions`
-    )) as unknown as { status: string; unsubscribed_at: Date | null; unsubscribe_token_hash: string | null; confirm_token_hash: string | null }[];
+    const row = at(
+      (await handle.db.execute(
+        sql`SELECT status, unsubscribed_at, unsubscribe_token_hash, confirm_token_hash FROM newsletter_subscriptions`
+      )) as unknown as { status: string; unsubscribed_at: Date | null; unsubscribe_token_hash: string | null; confirm_token_hash: string | null }[],
+      0
+    );
     expect(row.status).toBe("unsubscribed");
     expect(row.unsubscribed_at).not.toBeNull();
     expect(row.unsubscribe_token_hash).toBeNull();
@@ -136,7 +139,10 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
     // Nova inscrição exige novo consentimento e confirmação (volta a pending, não a confirmed).
     const again = await repo.upsertPending({ ...base, confirmTokenHash: await sha256Hex("conf-2"), unsubscribeTokenHash: await sha256Hex("unsub-2") });
     expect(again).toEqual({ kind: "confirmation_required" });
-    const [after] = (await handle.db.execute(sql`SELECT status, unsubscribed_at FROM newsletter_subscriptions`)) as unknown as { status: string; unsubscribed_at: Date | null }[];
+    const after = at(
+      (await handle.db.execute(sql`SELECT status, unsubscribed_at FROM newsletter_subscriptions`)) as unknown as { status: string; unsubscribed_at: Date | null }[],
+      0
+    );
     expect(after.status).toBe("pending");
     expect(after.unsubscribed_at).toBeNull();
   });

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { at } from "./helpers.js";
 import { scrubObject } from "../src/infrastructure/observability/scrubber.js";
 
 describe("Observability PII Scrubber (§5.1)", () => {
@@ -50,10 +51,10 @@ describe("Observability PII Scrubber (§5.1)", () => {
     expect(sanitized.meta.user.name).toBe("[REDACTED]");
     expect(sanitized.meta.user.contact.telefone).toBe("[REDACTED]");
     expect(sanitized.meta.user.contact.email).toBe("[REDACTED]");
-    expect(sanitized.donations[0].id).toBe("don_1");
-    expect(sanitized.donations[0].amountCents).toBe(5000);
-    expect(sanitized.donations[0].pixCopyPaste).toBe("[REDACTED]");
-    expect(sanitized.donations[1].pixCopyPaste).toBe("[REDACTED]");
+    expect(at(sanitized.donations, 0).id).toBe("don_1");
+    expect(at(sanitized.donations, 0).amountCents).toBe(5000);
+    expect(at(sanitized.donations, 0).pixCopyPaste).toBe("[REDACTED]");
+    expect(at(sanitized.donations, 1).pixCopyPaste).toBe("[REDACTED]");
   });
 
   it("deve retornar primitivos e nulos inalterados de forma segura", () => {

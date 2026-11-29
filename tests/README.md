@@ -5,6 +5,10 @@ pnpm test      # tudo (os testes com banco real são pulados sem TEST_DATABASE_U
 pnpm verify    # lint + fronteiras + typecheck + testes
 ```
 
+Os testes são tipados (`tsconfig.test.json`, executado por `pnpm typecheck`) e passam pelo ESLint. Com
+`noUncheckedIndexedAccess`, use `at(lista, i)` e `one(linhas)` de `helpers.ts` em vez de `lista[i]`/`[{ x }]`: eles falham
+com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos nem `@ts-expect-error` para silenciar o compilador.
+
 | Arquivo | Cobre |
 |---|---|
 | `triage.test.ts` | `POST /api/forms/triagem` ponta a ponta, com unidade de trabalho e cifra reais |
@@ -12,6 +16,7 @@ pnpm verify    # lint + fronteiras + typecheck + testes
 | `newsletter.test.ts` | Inscrição, confirmação dupla e formulário sem JavaScript |
 | `turnstile.test.ts` | Siteverify: `success`, `hostname` (allowlist exata), `action` por fluxo e todos os caminhos fail-closed (timeout, HTTP, JSON, tipos) |
 | `turnstile-routing.test.ts` | Cada rota pública exige a própria `action` e a allowlist de hostnames; configuração inválida → 503 |
+| `verify-boundaries.test.ts` | Verificador de fronteiras: matriz de camadas, pacotes restritos, import multilinha/dinâmico/re-export, `require()`, extensões, diretórios aninhados e mutantes |
 | `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas |
 | `webhook.test.ts` | Webhooks de pagamento e *lease* de idempotência (ADR-005) |
 | `gateways.test.ts` | Clientes Asaas e Mercado Pago |

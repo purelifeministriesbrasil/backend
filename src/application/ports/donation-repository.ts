@@ -26,7 +26,8 @@ export interface DonationRepository {
     idempotencyKey: string;
     amountCents: number;
     frequency: "one_time" | "monthly";
-    donorEmail?: string;
+    /** Ausente e `undefined` significam o mesmo: doação sem e-mail do doador. */
+    donorEmail?: string | undefined;
   }): Promise<DonationIntentRecord>;
 
   /** Cobrança já gravada para a intenção, se houver (usada após obter o bloqueio de criação). */

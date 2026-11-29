@@ -100,9 +100,9 @@ Pré-requisitos:
 | `pnpm dev` | `wrangler dev` (lê `.dev.vars`) |
 | `pnpm deploy` | `wrangler deploy` |
 | `pnpm build` | `tsc --noEmit` |
-| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm typecheck` | Três projetos `tsc --noEmit`: Worker (`tsconfig.json`, só `src/`), testes (`tsconfig.test.json`: `src/` + `tests/`) e scripts (`tsconfig.scripts.json`: `scripts/*.mjs` com `checkJs`). Todos com `strict`, `noUncheckedIndexedAccess` e `exactOptionalPropertyTypes` |
 | `pnpm test` | `vitest run`; os testes `*.db.test.ts` rodam só com `TEST_DATABASE_URL` |
-| `pnpm lint` | ESLint em `src` + `verify-boundaries` |
+| `pnpm lint` | ESLint em todo o repositório (`src`, `tests`, `scripts`; sem `dist`, `drizzle` nem artefatos) + `verify-boundaries` |
 | `pnpm verify:boundaries` | Só a verificação de fronteiras entre camadas |
 | `pnpm verify` | `lint` + `typecheck` + `test` |
 | `pnpm verify:pnpm` | Confere a versão do pnpm contra `packageManager` |

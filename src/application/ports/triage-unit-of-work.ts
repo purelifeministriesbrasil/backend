@@ -2,7 +2,8 @@ export interface TriageDraft {
   programInterest: "residencial" | "online" | "esposas" | "indefinido";
   contactChannel: "email" | "telefone" | "whatsapp";
   contactPlaintext: string; // JSON serializado com nome, email, telefone, etc.
-  reportPlaintext?: string;
+  /** Ausente e `undefined` significam o mesmo: relato não informado. */
+  reportPlaintext?: string | undefined;
   retentionUntil: Date;
 }
 
