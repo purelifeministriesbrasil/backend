@@ -1,4 +1,5 @@
-# Responsáveis por revisar alterações (exigido pela proteção da branch main).
+# Responsáveis por revisar alterações. A proteção da branch main NÃO exige aprovação de revisão
+# (0 aprovações enquanto houver um só mantenedor; ver operations/branch-protection.md em documentation).
 # Para incluir outra pessoa, adicione o usuário do GitHub na linha correspondente.
 *                       @pedrohpsantos
 /.github/               @pedrohpsantos
