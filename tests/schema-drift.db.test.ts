@@ -9,6 +9,7 @@ import { is } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import * as schema from "../src/infrastructure/db/schema.js";
+import { one } from "./helpers.js";
 
 const run = promisify(execFile);
 const url = process.env.TEST_DATABASE_URL;
@@ -17,7 +18,7 @@ const url = process.env.TEST_DATABASE_URL;
 const INFRA_TABLES = new Set(["schema_migrations"]);
 
 const declared = Object.values(schema)
-  .filter((value): value is PgTable => is(value, PgTable))
+  .flatMap((value) => (is(value, PgTable) ? [value] : []))
   .map((table) => ({ table, config: getTableConfig(table) }));
 
 /** `format_type` do Postgres → nome de tipo usado pelo Drizzle. */
@@ -71,7 +72,7 @@ describe.skipIf(!url)("Introspecção: banco migrado × schema Drizzle", () => {
   });
 
   it.each(declared.map((d) => [d.config.name, d] as const))("%s: RLS ligada conforme enableRLS()", async (name, { config }) => {
-    const [row] = await db`SELECT relrowsecurity FROM pg_class WHERE oid = ${`public.${name}`}::regclass`;
+    const row = one(await db`SELECT relrowsecurity FROM pg_class WHERE oid = ${`public.${name}`}::regclass`);
     expect(row.relrowsecurity).toBe(config.enableRLS);
   });
 
@@ -104,9 +105,9 @@ describe.skipIf(!url)("Introspecção: banco migrado × schema Drizzle", () => {
     ].sort();
     expect(uniquesInDb).toEqual(uniquesInSchema);
 
-    const [pk] = await db`SELECT array_agg(a.attname ORDER BY a.attname) AS columns
+    const pk = one(await db`SELECT array_agg(a.attname ORDER BY a.attname) AS columns
       FROM pg_constraint con JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY (con.conkey)
-      WHERE con.conrelid = ${`public.${name}`}::regclass AND con.contype = 'p'`;
+      WHERE con.conrelid = ${`public.${name}`}::regclass AND con.contype = 'p'`);
     const pkInSchema = config.primaryKeys.length
       ? config.primaryKeys.flatMap((k) => k.columns.map((c) => c.name)).sort()
       : config.columns.filter((c) => c.primary).map((c) => c.name).sort();
