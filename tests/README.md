@@ -23,6 +23,8 @@ com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos n
 | `scheduled.db.test.ts` | `scheduled` com Postgres real: expurgo completo, falha parcial real (tabela renomeada), alerta único, supressão e conexão fechada |
 | `verify-boundaries.test.ts` | Verificador de fronteiras: matriz de camadas, pacotes restritos, import multilinha/dinâmico/re-export, `require()`, extensões, diretórios aninhados e mutantes |
 | `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas: lease em memória, espera/409 `charge_in_progress`, fencing e retomada após lease expirado |
+| `privileges.db.test.ts` | Menor privilégio contra Postgres real: o runtime executa os fluxos legítimos, falha em DDL/TRUNCATE; pastoral não herda o runtime; migrations recusam credencial errada |
+| `db-role-guard.test.ts` | Regras puras que recusam a credencial inadequada para migrations e caixa pastoral |
 | `create-pix-gateway.db.test.ts` | Criação de cobrança contra Postgres real com um provedor que reconcilia por `externalReference`: nada `idle in transaction` durante a chamada, corrida de 5 requisições = 1 cobrança, falhas entre reserva/chamada/persistência e retomada |
 | `webhook.test.ts` | Webhooks de pagamento e *lease* de idempotência (ADR-005) |
 | `gateways.test.ts` | Clientes Asaas e Mercado Pago |
