@@ -4,6 +4,8 @@
 --   * trigger BEFORE INSERT em audit_events: para sessões de membros de plm_pastoral, `actor` = session_user e
 --     `actor_role` = 'pastoral', ignorando qualquer valor informado. session_user não muda com SET ROLE e só um
 --     superuser troca com SET SESSION AUTHORIZATION, então a variável OPERATOR deixa de existir e personificar é impossível.
+--     Usa 'USAGE' (privilégios herdados), NÃO 'MEMBER': no PG16+/Neon quem cria a role (a credencial dona, que ainda é a do
+--     Worker antes da #36) ganha pertinência implícita sem herança, e seus eventos `system` não podem ser regravados como pastorais.
 --   * autorização por função: ler (plm_pastoral) e alterar status (plm_pastoral_editor) são grupos separados.
 --     Quem altera status precisa ser membro dos DOIS (o UPDATE lê a linha). Revoga o UPDATE (status) dado na 0009.
 -- Aditiva para o Worker: não afeta plm_runtime (o trigger só age em sessões pastorais). A ordem decifrar -> auditar ->
@@ -48,7 +50,7 @@ SECURITY INVOKER
 SET search_path = ''
 AS $$
 BEGIN
-  IF pg_catalog.pg_has_role(session_user, 'plm_pastoral', 'MEMBER')
+  IF pg_catalog.pg_has_role(session_user, 'plm_pastoral', 'USAGE')
      AND NOT (SELECT r.rolsuper FROM pg_catalog.pg_roles r WHERE r.rolname = session_user) THEN
     NEW.actor := session_user;
     NEW.actor_role := 'pastoral';
