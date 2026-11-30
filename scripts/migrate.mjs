@@ -1,5 +1,6 @@
 // scripts/migrate.mjs — aplica drizzle/*.sql em ordem lexicográfica, uma transação por arquivo.
-// Uso: DATABASE_URL="postgresql://..." node scripts/migrate.mjs [--dry-run]
+// Uso: MIGRATION_DATABASE_URL="postgresql://..." node scripts/migrate.mjs [--dry-run]
+// (DATABASE_URL é aceita como alternativa, mas a credencial precisa ter DDL e NÃO pode ser a do Worker nem a pastoral.)
 // Fonte única de verdade do schema: backend/drizzle/. Registra cada arquivo em
 // public.schema_migrations (nome + SHA-256 do conteúdo normalizado para LF) e recusa:
 // migrations já aplicadas que foram editadas, nomes fora do padrão, registros sem arquivo e
@@ -10,13 +11,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { MIGRATION_LOCK_KEY, canonicalChecksum, planMigrations } from "./migrate-lib.mjs";
+import { ROLE_PROBE_SQL, assessConnectionRole } from "./db-role-guard.mjs";
 
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "drizzle");
 const dryRun = process.argv.includes("--dry-run");
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
 if (!databaseUrl) {
-  console.error("[migrate] DATABASE_URL não definido.");
+  console.error("[migrate] MIGRATION_DATABASE_URL (ou DATABASE_URL) não definido.");
   process.exit(1);
 }
 
@@ -36,7 +38,15 @@ async function readApplied() {
   return new Map((await sql`SELECT filename, checksum FROM public.schema_migrations`).map((r) => [r.filename, r.checksum]));
 }
 
+/** Recusa a credencial do Worker/pastoral antes de qualquer lock ou escrita (P3-SEC-002a). */
+async function assertMigrationRole() {
+  const [profile] = await sql.unsafe(ROLE_PROBE_SQL);
+  const problems = assessConnectionRole(/** @type {import("./db-role-guard.mjs").RoleProfile | undefined} */ (profile), "migrate");
+  if (problems.length > 0) throw new Error(`credencial inadequada para migrations: ${problems.join("; ")}.`);
+}
+
 try {
+  await assertMigrationRole();
   if (!dryRun) {
     await sql`SELECT pg_advisory_lock(${MIGRATION_LOCK_KEY})`;
     locked = true;

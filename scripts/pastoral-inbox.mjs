@@ -2,7 +2,7 @@
 // Os dados de triagem/contato são cifrados (AES-256-GCM + AAD): o console do banco mostra só ciphertext.
 // Esta ferramenta decifra LOCALMENTE e registra cada leitura em audit_events (§6.3).
 //
-// Variáveis: DATABASE_URL, TRIAGE_KEY_V1 [, TRIAGE_KEY_V2 ...], OPERATOR (e-mail de quem lê).
+// Variáveis: PASTORAL_DATABASE_URL (role de operador, membro de plm_pastoral), TRIAGE_KEY_V1 [, TRIAGE_KEY_V2 ...], OPERATOR (e-mail de quem lê).
 // Uso:
 //   node scripts/pastoral-inbox.mjs list
 //   node scripts/pastoral-inbox.mjs show <CÓDIGO> --reason "motivo" [--include-report]
@@ -12,6 +12,7 @@
 // Execute apenas em máquina confiável; nunca redirecione a saída para arquivos compartilhados.
 import postgres from "postgres";
 import { parseSetStatusArgs, validateStatusChange } from "./pastoral-status.mjs";
+import { ROLE_PROBE_SQL, assessConnectionRole } from "./db-role-guard.mjs";
 
 const [command, ...args] = process.argv.slice(2);
 /**
@@ -45,7 +46,7 @@ function requireEnv(name, message) {
   return value;
 }
 
-const DATABASE_URL = requireEnv("DATABASE_URL", "DATABASE_URL não definido.");
+const DATABASE_URL = requireEnv("PASTORAL_DATABASE_URL", "PASTORAL_DATABASE_URL não definido (credencial própria da caixa pastoral; nunca a do Worker nem a dona das tabelas).");
 const OPERATOR = requireEnv("OPERATOR", "OPERATOR (identificação de quem acessa) é obrigatório para auditoria.");
 
 /** @type {Map<number, Buffer>} versão da chave → chave AES-256 em bytes */
@@ -107,7 +108,15 @@ async function findByCode(code) {
   return null;
 }
 
+/** Recusa credencial de runtime/dona/superuser antes de qualquer leitura (P3-SEC-002a). */
+async function assertPastoralRole() {
+  const [profile] = await sql.unsafe(ROLE_PROBE_SQL);
+  const problems = assessConnectionRole(/** @type {import("./db-role-guard.mjs").RoleProfile | undefined} */ (profile), "pastoral");
+  if (problems.length > 0) fail(`credencial inadequada para a caixa pastoral: ${problems.join("; ")}.`);
+}
+
 try {
+  await assertPastoralRole();
   if (command === "list") {
     const triage = await sql`SELECT reference_code, program_interest, contact_channel, status, created_at
                              FROM triage_submissions WHERE status NOT IN ('closed','purged') ORDER BY created_at`;
