@@ -8,8 +8,8 @@
 --   * não há trigger bloqueando o expurgo: o controle é de privilégio, e o expurgo autorizado funciona.
 -- A dona das tabelas (credencial de migrations) continua capaz de tudo; ela não é usada pelo Worker nem pela caixa pastoral (#36).
 --
--- ATENÇÃO (Neon/PG16+): a role que aplica esta migration precisa poder transferir a função ao novo dono. O bloco abaixo
--- concede a pertinência a si mesma quando ainda não existe. Valide antes em um branch do Neon (docs/runbooks/db-roles.md).
+-- NEON/PG16+ (validado em branch do Neon): sem superuser, transferir a função exige (a) pertinência COM a opção SET e
+-- (b) CREATE temporário no schema para o novo dono. Ambos estão tratados abaixo e cobertos por tests/migrate-nonsuperuser.db.test.ts.
 --
 -- ROLLBACK (como a dona):
 --   GRANT DELETE ON audit_events TO plm_runtime;
@@ -27,8 +27,13 @@ BEGIN
     EXCEPTION WHEN duplicate_object THEN NULL;
     END;
   END IF;
-  -- Necessário para ALTER FUNCTION ... OWNER TO quando quem migra não é superuser.
-  IF NOT pg_has_role(current_user, 'plm_audit_purger', 'MEMBER') THEN
+  -- Necessário para ALTER FUNCTION ... OWNER TO quando quem migra não é superuser. No PG16+, quem cria a role recebe
+  -- pertinência SEM a opção SET (confirmado no Neon: "must be able to SET ROLE"), então é preciso conceder WITH SET TRUE.
+  IF current_setting('server_version_num')::int >= 160000 THEN
+    IF NOT pg_has_role(current_user, 'plm_audit_purger', 'SET') THEN
+      EXECUTE format('GRANT plm_audit_purger TO %I WITH SET TRUE', current_user);
+    END IF;
+  ELSIF NOT pg_has_role(current_user, 'plm_audit_purger', 'MEMBER') THEN
     EXECUTE format('GRANT plm_audit_purger TO %I', current_user);
   END IF;
 END;
@@ -78,7 +83,10 @@ BEGIN
 END;
 $$;
 
+-- O novo dono precisa de CREATE no schema para receber a função (superuser ignora; o Neon não). Concedido só aqui.
+GRANT CREATE ON SCHEMA public TO plm_audit_purger;
 ALTER FUNCTION public.purge_audit_events(timestamptz, integer, text) OWNER TO plm_audit_purger;
+REVOKE CREATE ON SCHEMA public FROM plm_audit_purger;
 REVOKE ALL ON FUNCTION public.purge_audit_events(timestamptz, integer, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.purge_audit_events(timestamptz, integer, text) TO plm_runtime;
 

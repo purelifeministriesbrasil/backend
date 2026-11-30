@@ -3,6 +3,8 @@
 // role de operador (membro de plm_pastoral) sem superuser, sem BYPASSRLS, sem DDL e sem ser a do runtime.
 // Sem I/O: testado em tests/db-role-guard.test.ts. A sonda SQL roda uma vez, logo após conectar.
 // Superuser é membro implícito de qualquer role (pg_has_role), então a sonda ignora a pertinência dele.
+// Usa 'usage' (privilégios efetivamente herdados), não 'member': no PG16+ (Neon) quem CRIA a role ganha pertinência
+// implícita sem herança, e o dono das migrations não pode ser confundido com a credencial do Worker.
 
 /**
  * @typedef {object} RoleProfile
@@ -19,9 +21,9 @@
 export const ROLE_PROBE_SQL = `
   SELECT r.rolsuper AS "rolsuper", r.rolbypassrls AS "rolbypassrls",
          has_schema_privilege(current_user, 'public', 'CREATE') AS "canCreate",
-         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_runtime'), 'member'), false)) AS "isRuntime",
-         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_pastoral'), 'member'), false)) AS "isPastoral",
-         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_pastoral_editor'), 'member'), false)) AS "isEditor",
+         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_runtime'), 'usage'), false)) AS "isRuntime",
+         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_pastoral'), 'usage'), false)) AS "isPastoral",
+         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_pastoral_editor'), 'usage'), false)) AS "isEditor",
          current_user::text AS "identity"
     FROM pg_roles r WHERE r.rolname = current_user`;
 
