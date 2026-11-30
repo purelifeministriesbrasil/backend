@@ -23,3 +23,5 @@ Cada pasta tem `schema.ts` (regras) e `types.ts` (tipos inferidos); `index.ts` r
 3. Use sempre `z.strictObject` (campos desconhecidos são rejeitados) e só importe `zod/mini`.
 4. Atualize a página correspondente em
    [Contratos de Dados](https://purelifeministriesbrasil.github.io/documentation/schemas/triage-schema/).
+
+// drift deliberado para provar que o schema-sync bloqueia (PR descartável, não mergear)
