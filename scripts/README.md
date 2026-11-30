@@ -18,5 +18,6 @@ retornos com JSDoc (`@param`, `@returns`, `@typedef`); sem `any` nem `@ts-ignore
 ## Cuidados
 
 - `migrate.mjs` deve usar a conexão **direta** do Neon (sem `-pooler`).
+- `migrate.mjs` e `pastoral-inbox.mjs` verificam a role da conexão (`db-role-guard.mjs`): migrations exigem DDL e recusam a credencial do Worker; a caixa pastoral exige `PASTORAL_DATABASE_URL` com role de operador. Detalhes em `docs/runbooks/db-roles.md`.
 - `pastoral-inbox.mjs` exibe dados sensíveis: use só em computador confiável, informe sempre um motivo real e
   não copie o conteúdo para outros sistemas.

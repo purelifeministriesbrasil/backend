@@ -106,7 +106,7 @@ Pré-requisitos:
 | `pnpm verify:boundaries` | Só a verificação de fronteiras entre camadas |
 | `pnpm verify` | `lint` + `typecheck` + `test` |
 | `pnpm verify:pnpm` | Confere a versão do pnpm contra `packageManager` |
-| `pnpm db:migrate` | Aplica as migrations de `drizzle/` em `DATABASE_URL` |
+| `pnpm db:migrate` | Aplica as migrations de `drizzle/` em `MIGRATION_DATABASE_URL` (ou `DATABASE_URL`); exige credencial com DDL e recusa a do Worker e a pastoral |
 | `pnpm db:migrate:dry-run` | Lista as pendentes, somente leitura (sem criar tabela nem tomar lock) |
 
 ## 4. Estrutura do repositório
@@ -136,7 +136,7 @@ Cada pasta principal tem seu `README.md`: [drizzle](drizzle/README.md), [scripts
 | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET`, `ASAAS_DONATION_CUSTOMER_ID` ou `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_PAYER_FALLBACK_EMAIL` | secret | `wrangler secret put`, só com o provedor ligado |
 | `HYPERDRIVE`, `RL_CONTACT`, `RL_TRIAGE`, `RL_NEWSLETTER`, `RL_DONATION` | binding | `wrangler.toml` |
 | Todos os acima, para desenvolvimento | local | `.dev.vars` (fora do Git) |
-| `DATABASE_URL` (conexão direta do Neon), `TRIAGE_KEY_Vn`, `OPERATOR`, `TEST_DATABASE_URL` | local | `.env` dos scripts Node (fora do Git) |
+| `MIGRATION_DATABASE_URL` (credencial dona, conexão direta do Neon), `PASTORAL_DATABASE_URL` (role de operador), `TRIAGE_KEY_Vn`, `OPERATOR`, `TEST_DATABASE_URL` | local | `.env` dos scripts Node (fora do Git); roles e rotação em `docs/runbooks/db-roles.md` |
 | `CLOUDFLARE_API_TOKEN` | secret do repositório | GitHub, usado pelo workflow Deploy API |
 
 Nenhum segredo é versionado. Com o binding `HYPERDRIVE` presente, `DATABASE_URL` vira reserva.
@@ -219,7 +219,7 @@ Runbook: [Implantação](https://purelifeministriesbrasil.github.io/documentatio
 
 O editor do Neon mostra apenas texto cifrado. A equipe autorizada lê as triagens pela CLI, que decifra
 localmente e registra cada leitura em `audit_events`. Use só em computador confiável; o `.env` precisa de
-`DATABASE_URL`, `OPERATOR` e das chaves `TRIAGE_KEY_Vn`.
+`PASTORAL_DATABASE_URL` (role própria de operador, nunca a do Worker nem a dona), `OPERATOR` e das chaves `TRIAGE_KEY_Vn`.
 
 ```bash
 node --env-file=.env scripts/pastoral-inbox.mjs list

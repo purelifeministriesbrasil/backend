@@ -14,10 +14,14 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
   let admin: postgres.Sql;
   let db: postgres.Sql;
   let dbUrl: string;
+  let operatorUrl: string;
+  const operatorRole = `plm_t_op_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+  const operatorPassword = crypto.randomUUID().replaceAll("-", "");
 
+  /** Credencial própria da caixa pastoral (role de operador, membro de plm_pastoral). */
   const inbox = (...args: string[]) =>
     run(process.execPath, ["scripts/pastoral-inbox.mjs", ...args], {
-      env: { ...process.env, DATABASE_URL: dbUrl, OPERATOR: "teste@example.org" },
+      env: { ...process.env, PASTORAL_DATABASE_URL: operatorUrl, OPERATOR: "teste@example.org" },
     });
 
   beforeAll(async () => {
@@ -32,6 +36,11 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
       if (!exists) await db.unsafe(`CREATE ROLE ${role} NOLOGIN`);
     }
     await run(process.execPath, ["scripts/migrate.mjs"], { env: { ...process.env, DATABASE_URL: dbUrl } });
+    await admin.unsafe(`CREATE ROLE ${operatorRole} LOGIN PASSWORD '${operatorPassword}' IN ROLE plm_pastoral`);
+    const op = new URL(dbUrl);
+    op.username = operatorRole;
+    op.password = operatorPassword;
+    operatorUrl = op.toString();
     await db`INSERT INTO triage_submissions (reference_code, program_interest, created_month, retention_until)
              VALUES ('PLM-INBOX-0001', 'online', date_trunc('month', now())::date, now() + interval '1 day')`;
   });
@@ -39,7 +48,38 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
   afterAll(async () => {
     await db?.end({ timeout: 5 });
     await admin?.unsafe(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await admin?.unsafe(`DROP ROLE IF EXISTS ${operatorRole}`);
     await admin?.end({ timeout: 5 });
+  });
+
+  it("recusa a credencial dona/superuser e a do Worker: a caixa pastoral não as reutiliza", async () => {
+    const owner = await run(process.execPath, ["scripts/pastoral-inbox.mjs", "list"], {
+      env: { ...process.env, PASTORAL_DATABASE_URL: dbUrl, OPERATOR: "teste@example.org" },
+    }).then(() => null, (e: { stderr: string }) => e);
+    expect(owner?.stderr).toContain("credencial inadequada");
+
+    const runtimeRole = `plm_t_rt2_${Date.now()}`;
+    await admin.unsafe(`CREATE ROLE ${runtimeRole} LOGIN PASSWORD '${operatorPassword}' IN ROLE plm_runtime`);
+    try {
+      const u = new URL(dbUrl);
+      u.username = runtimeRole;
+      u.password = operatorPassword;
+      const rt = await run(process.execPath, ["scripts/pastoral-inbox.mjs", "list"], {
+        env: { ...process.env, PASTORAL_DATABASE_URL: u.toString(), OPERATOR: "teste@example.org" },
+      }).then(() => null, (e: { stderr: string }) => e);
+      expect(rt?.stderr).toContain("plm_runtime");
+    } finally {
+      await admin.unsafe(`DROP ROLE IF EXISTS ${runtimeRole}`);
+    }
+  });
+
+  it("sem PASTORAL_DATABASE_URL não conecta (DATABASE_URL não é aceita)", async () => {
+    const { PASTORAL_DATABASE_URL: _unused, ...rest } = process.env;
+    void _unused;
+    const err = await run(process.execPath, ["scripts/pastoral-inbox.mjs", "list"], {
+      env: { ...rest, DATABASE_URL: dbUrl, OPERATOR: "teste@example.org" },
+    }).then(() => null, (e: { stderr: string }) => e);
+    expect(err?.stderr).toContain("PASTORAL_DATABASE_URL");
   });
 
   it("com auditoria funcionando, lista e registra inbox.list", async () => {
