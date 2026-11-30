@@ -62,7 +62,7 @@ O operador exporta `PASTORAL_DATABASE_URL` (conexão direta do Neon com a role d
 ## 7. Trilha de auditoria imutável e expurgo autorizado (0010, #37)
 - `plm_runtime` e `plm_pastoral` não têm UPDATE, DELETE nem TRUNCATE em `audit_events`. A remoção só ocorre por `public.purge_audit_events(janela, lote, motivo)`, função SECURITY DEFINER cujo dono é `plm_audit_purger` (sem login, dono só da função, com acesso só a `audit_events`). Só `plm_runtime` executa (o cron de retenção do Worker).
 - A função recusa janela mais recente que 365 dias (tolerância de 1 dia de relógio), lote fora de 1..5000 e motivo vazio, e grava `audit.purged` (ator = `session_user`, motivo, janela e quantidade; sem PII) quando apaga algo.
-- **Antes de aplicar em produção:** rode a migration em um **branch do Neon** com a credencial dona. A migration concede a pertinência de `plm_audit_purger` a quem migra para poder transferir a função; se o Neon recusar, o erro aparece no branch e não em produção.
+- **Validada em branch do Neon (PG18, `neondb_owner` não-superuser):** o teste achou dois defeitos que o Postgres local (superuser) escondia: a pertinência sem a opção SET na role nova (`must be able to SET ROLE`) e a falta de CREATE do novo dono no schema. Ambos corrigidos e cobertos por `tests/migrate-nonsuperuser.db.test.ts`. Mesmo assim, repita em um branch novo antes de produção.
 - **Expurgo manual excepcional** (ex.: pedido de eliminação por ordem judicial): como a dona, `SELECT public.purge_audit_events('<janela>', 100, '<motivo com número do protocolo>')`; fica registrado em `audit.purged`. Para janelas que a função recusa, a decisão é de quem aprova a política de retenção, não de um `DELETE` direto.
 - **Rollback:** cabeçalho de `drizzle/0010_audit_events_immutable.sql`.
 
