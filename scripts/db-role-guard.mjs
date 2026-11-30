@@ -11,6 +11,8 @@
  * @property {boolean} canCreate     tem CREATE no schema public (DDL)
  * @property {boolean} isRuntime     membro de plm_runtime
  * @property {boolean} isPastoral    membro de plm_pastoral
+ * @property {boolean} isEditor      membro de plm_pastoral_editor (pode alterar status)
+ * @property {string} [identity]     role autenticada (current_user); vira o `actor` da auditoria, definido pelo banco
  */
 
 /** Sonda: perfil da role da conexão atual. Nunca devolve nem registra segredos. */
@@ -18,12 +20,14 @@ export const ROLE_PROBE_SQL = `
   SELECT r.rolsuper AS "rolsuper", r.rolbypassrls AS "rolbypassrls",
          has_schema_privilege(current_user, 'public', 'CREATE') AS "canCreate",
          (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_runtime'), 'member'), false)) AS "isRuntime",
-         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_pastoral'), 'member'), false)) AS "isPastoral"
+         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_pastoral'), 'member'), false)) AS "isPastoral",
+         (NOT r.rolsuper AND COALESCE(pg_has_role(current_user, to_regrole('plm_pastoral_editor'), 'member'), false)) AS "isEditor",
+         current_user::text AS "identity"
     FROM pg_roles r WHERE r.rolname = current_user`;
 
 /**
  * @param {RoleProfile | undefined} profile
- * @param {"migrate" | "pastoral"} purpose
+ * @param {"migrate" | "pastoral" | "pastoral-editor"} purpose
  * @returns {string[]} motivos da recusa (vazio = credencial adequada)
  */
 export function assessConnectionRole(profile, purpose) {
@@ -41,5 +45,8 @@ export function assessConnectionRole(profile, purpose) {
   if (profile.rolbypassrls) problems.push("a role ignora a RLS (BYPASSRLS)");
   if (profile.canCreate) problems.push("a role pode executar DDL (credencial de migrations/dona)");
   if (!profile.isPastoral) problems.push("a role não é membro de plm_pastoral (aplique a migration 0009 e crie a role do operador)");
+  if (purpose === "pastoral-editor" && !profile.isEditor) {
+    problems.push("a role não é membro de plm_pastoral_editor, necessário para alterar o status (aplique a migration 0011)");
+  }
   return problems;
 }
