@@ -9,7 +9,7 @@
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.scripts.json",
     "test": "vitest run",
-    "lint": "eslint . && node ./scripts/verify-boundaries.mjs",
+    "lint": "eslint . && node ./scripts/verify-boundaries.mjs && node ./scripts/verify-actions-pinned.mjs",
     "verify:boundaries": "node ./scripts/verify-boundaries.mjs",
     "db:migrate": "node ./scripts/migrate.mjs",
     "db:migrate:dry-run": "node ./scripts/migrate.mjs --dry-run",

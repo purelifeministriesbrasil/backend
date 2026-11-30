@@ -20,3 +20,4 @@ retornos com JSDoc (`@param`, `@returns`, `@typedef`); sem `any` nem `@ts-ignore
 - `migrate.mjs` deve usar a conexão **direta** do Neon (sem `-pooler`).
 - `pastoral-inbox.mjs` exibe dados sensíveis: use só em computador confiável, informe sempre um motivo real e
   não copie o conteúdo para outros sistemas.
+- `verify-actions-pinned.mjs` (parte do `pnpm lint`): toda Action de terceiros em `.github/workflows` precisa estar fixada por SHA completo com a versão em comentário (`uses: dono/repo@<sha> # vX.Y.Z`). O Dependabot (`github-actions`) atualiza os SHAs.
