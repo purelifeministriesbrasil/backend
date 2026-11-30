@@ -14,7 +14,8 @@ import { createDrizzlePurgeRepository } from "../src/infrastructure/db/purge-rep
 import { handleScheduledPurge } from "../src/presentation/cron/purge.js";
 import { createDrizzlePurgeAlertLog } from "../src/infrastructure/db/purge-alert-log.js";
 import { createDrizzleRetentionRepository } from "../src/infrastructure/db/retention-repository.js";
-import { at, randomKeyB64 } from "./helpers.js";
+import { createApp } from "../src/index.js";
+import { at, jsonRequest, randomKeyB64, validContact, validEnv } from "./helpers.js";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -68,6 +69,26 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
       { entityType: "triage_submission", entityId: first.submissionId, field: "contact" }
     );
     expect(decrypted).toBe('{"fullName":"Fulano"}');
+  });
+
+  it("replays a contact request through the HTTP route with one consent and one reference", async () => {
+    const api = createApp({ verifyTurnstile: async () => true });
+    const env = validEnv({ DATABASE_URL: url, RESEND_API_KEY: undefined });
+    const headers = { "Idempotency-Key": crypto.randomUUID() };
+    const request = () => jsonRequest("/api/forms/contato", validContact, headers);
+
+    const first = await api.fetch(request(), env);
+    const replay = await api.fetch(request(), env);
+    expect(first.status).toBe(200);
+    expect(replay.status).toBe(200);
+    const reference = await first.json();
+    expect(reference).toEqual({ ok: true, referenceCode: expect.stringMatching(/^CTT-/) });
+    expect(await replay.json()).toEqual(reference);
+
+    const counts = await handle.db.execute(sql`SELECT
+      (SELECT count(*)::int FROM contact_submissions) AS submissions,
+      (SELECT count(*)::int FROM contact_consents) AS consents`);
+    expect(at(counts, 0)).toMatchObject({ submissions: 1, consents: 1 });
   });
 
   it("contact repository is idempotent and stores only ciphertext", async () => {
