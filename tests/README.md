@@ -23,6 +23,7 @@ com mensagem clara se o elemento faltar. Não use `any`, `as unknown as` novos n
 | `scheduled.db.test.ts` | `scheduled` com Postgres real: expurgo completo, falha parcial real (tabela renomeada), alerta único, supressão e conexão fechada |
 | `verify-boundaries.test.ts` | Verificador de fronteiras: matriz de camadas, pacotes restritos, import multilinha/dinâmico/re-export, `require()`, extensões, diretórios aninhados e mutantes |
 | `create-pix.test.ts` | `POST /api/donations/create-pix` com portas simuladas: lease em memória, espera/409 `charge_in_progress`, fencing e retomada após lease expirado |
+| `pastoral-identity.db.test.ts` | Identidade pastoral: ator = role de login, sem personificação por variável/SQL; autorização por função; fail-closed na auditoria |
 | `audit-immutable.db.test.ts` | `audit_events` imutável para roles comuns; expurgo autorizado pela função, com piso de retenção e registro do expurgo |
 | `privileges.db.test.ts` | Menor privilégio contra Postgres real: o runtime executa os fluxos legítimos, falha em DDL/TRUNCATE; pastoral não herda o runtime; migrations recusam credencial errada |
 | `db-role-guard.test.ts` | Regras puras que recusam a credencial inadequada para migrations e caixa pastoral |

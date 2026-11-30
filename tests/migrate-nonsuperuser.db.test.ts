@@ -64,6 +64,13 @@ describe.skipIf(!url)("migrations com migrador não-superuser (perfil do neondb_
     expect(second.stdout).toContain("Concluído");
   });
 
+  it("o dono das migrations (membro implícito das roles que criou) NÃO tem o ator regravado como pastoral", async () => {
+    // No Neon, a credencial dona ainda é a do Worker até a troca do Hyperdrive: seus eventos `system` precisam sobreviver.
+    await asMigrator`INSERT INTO audit_events (actor, actor_role, action, entity_type) VALUES ('system', NULL, 'owner.check', 'x')`;
+    const [row] = await asMigrator`SELECT actor, actor_role FROM audit_events WHERE action = 'owner.check'`;
+    expect(row).toEqual({ actor: "system", actor_role: null });
+  });
+
   it("a função de expurgo ficou com o dono dedicado, que não ficou com CREATE no schema", async () => {
     const [fn] = await asMigrator`SELECT pg_get_userbyid(p.proowner) AS owner, p.prosecdef
       FROM pg_proc p WHERE p.proname = 'purge_audit_events' AND p.pronamespace = 'public'::regnamespace`;

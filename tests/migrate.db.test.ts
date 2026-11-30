@@ -61,6 +61,7 @@ describe.skipIf(!url)("scripts/migrate.mjs contra PostgreSQL real", () => {
       "0008_payment_charge_status_guard.sql",
       "0009_least_privilege_roles.sql",
       "0010_audit_events_immutable.sql",
+      "0011_pastoral_identity.sql",
     ]);
   });
 

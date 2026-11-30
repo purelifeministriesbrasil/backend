@@ -136,7 +136,7 @@ Cada pasta principal tem seu `README.md`: [drizzle](drizzle/README.md), [scripts
 | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET`, `ASAAS_DONATION_CUSTOMER_ID` ou `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_PAYER_FALLBACK_EMAIL` | secret | `wrangler secret put`, só com o provedor ligado |
 | `HYPERDRIVE`, `RL_CONTACT`, `RL_TRIAGE`, `RL_NEWSLETTER`, `RL_DONATION` | binding | `wrangler.toml` |
 | Todos os acima, para desenvolvimento | local | `.dev.vars` (fora do Git) |
-| `MIGRATION_DATABASE_URL` (credencial dona, conexão direta do Neon), `PASTORAL_DATABASE_URL` (role de operador), `TRIAGE_KEY_Vn`, `OPERATOR`, `TEST_DATABASE_URL` | local | `.env` dos scripts Node (fora do Git); roles e rotação em `docs/runbooks/db-roles.md` |
+| `MIGRATION_DATABASE_URL` (credencial dona, conexão direta do Neon), `PASTORAL_DATABASE_URL` (role individual do operador), `TRIAGE_KEY_Vn`, `TEST_DATABASE_URL` | local | `.env` dos scripts Node (fora do Git); roles e rotação em `docs/runbooks/db-roles.md` |
 | `CLOUDFLARE_API_TOKEN` | secret do repositório | GitHub, usado pelo workflow Deploy API |
 
 Nenhum segredo é versionado. Com o binding `HYPERDRIVE` presente, `DATABASE_URL` vira reserva.
@@ -219,7 +219,7 @@ Runbook: [Implantação](https://purelifeministriesbrasil.github.io/documentatio
 
 O editor do Neon mostra apenas texto cifrado. A equipe autorizada lê as triagens pela CLI, que decifra
 localmente e registra cada leitura em `audit_events`. Use só em computador confiável; o `.env` precisa de
-`PASTORAL_DATABASE_URL` (role própria de operador, nunca a do Worker nem a dona), `OPERATOR` e das chaves `TRIAGE_KEY_Vn`.
+`PASTORAL_DATABASE_URL` (a sua role individual, nunca a do Worker nem a dona) e das chaves `TRIAGE_KEY_Vn`. O ator da auditoria é a sua role: não há mais `OPERATOR` autodeclarado.
 
 ```bash
 node --env-file=.env scripts/pastoral-inbox.mjs list
