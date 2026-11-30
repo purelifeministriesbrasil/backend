@@ -21,7 +21,7 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
   /** Credencial própria da caixa pastoral (role de operador, membro de plm_pastoral). */
   const inbox = (...args: string[]) =>
     run(process.execPath, ["scripts/pastoral-inbox.mjs", ...args], {
-      env: { ...process.env, PASTORAL_DATABASE_URL: operatorUrl, OPERATOR: "teste@example.org" },
+      env: { ...process.env, PASTORAL_DATABASE_URL: operatorUrl },
     });
 
   beforeAll(async () => {
@@ -54,7 +54,7 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
 
   it("recusa a credencial dona/superuser e a do Worker: a caixa pastoral não as reutiliza", async () => {
     const owner = await run(process.execPath, ["scripts/pastoral-inbox.mjs", "list"], {
-      env: { ...process.env, PASTORAL_DATABASE_URL: dbUrl, OPERATOR: "teste@example.org" },
+      env: { ...process.env, PASTORAL_DATABASE_URL: dbUrl },
     }).then(() => null, (e: { stderr: string }) => e);
     expect(owner?.stderr).toContain("credencial inadequada");
 
@@ -65,7 +65,7 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
       u.username = runtimeRole;
       u.password = operatorPassword;
       const rt = await run(process.execPath, ["scripts/pastoral-inbox.mjs", "list"], {
-        env: { ...process.env, PASTORAL_DATABASE_URL: u.toString(), OPERATOR: "teste@example.org" },
+        env: { ...process.env, PASTORAL_DATABASE_URL: u.toString() },
       }).then(() => null, (e: { stderr: string }) => e);
       expect(rt?.stderr).toContain("plm_runtime");
     } finally {
@@ -77,7 +77,7 @@ describe.skipIf(!url)("pastoral-inbox list: auditoria antes da exibição", () =
     const { PASTORAL_DATABASE_URL: _unused, ...rest } = process.env;
     void _unused;
     const err = await run(process.execPath, ["scripts/pastoral-inbox.mjs", "list"], {
-      env: { ...rest, DATABASE_URL: dbUrl, OPERATOR: "teste@example.org" },
+      env: { ...rest, DATABASE_URL: dbUrl },
     }).then(() => null, (e: { stderr: string }) => e);
     expect(err?.stderr).toContain("PASTORAL_DATABASE_URL");
   });

@@ -177,9 +177,11 @@ describe.skipIf(!url)("audit_events: imutável para roles comuns, expurgo só pe
       expect([...new Set(tables.map((t) => t.table_name as string))]).toEqual(["audit_events"]);
     });
 
-    it("sem trigger que bloqueie o expurgo (o controle é de privilégio)", async () => {
-      const triggers = await owner`SELECT tgname FROM pg_trigger WHERE tgrelid = 'audit_events'::regclass AND NOT tgisinternal`;
-      expect(triggers).toHaveLength(0);
+    it("sem trigger que bloqueie o expurgo: nada dispara em DELETE, UPDATE ou TRUNCATE (o controle é de privilégio)", async () => {
+      // tgtype: 4 = INSERT, 8 = DELETE, 16 = UPDATE, 32 = TRUNCATE. O único trigger (0011) só age em INSERT.
+      const blocking = await owner`SELECT tgname FROM pg_trigger WHERE tgrelid = 'audit_events'::regclass AND NOT tgisinternal
+        AND (tgtype & (8 | 16 | 32)) <> 0`;
+      expect(blocking).toHaveLength(0);
     });
   });
 

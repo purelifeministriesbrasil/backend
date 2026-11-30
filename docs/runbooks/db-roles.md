@@ -53,6 +53,16 @@ CREATE ROLE pastoral_<nome> LOGIN PASSWORD '<SENHA_INDIVIDUAL_DO_COFRE>' IN ROLE
 
 O operador exporta `PASTORAL_DATABASE_URL` (conexão direta do Neon com a role dele) e as chaves `TRIAGE_KEY_Vn`. O script recusa superuser, dona, `plm_runtime` e qualquer role fora de `plm_pastoral`.
 
+**Identidade e funções (0011, #38):** não existe mais `OPERATOR`. O ator gravado em `audit_events` é a role de login do operador, imposto por trigger no banco (nem o script nem o SQL direto conseguem informar outro nome). Por isso **uma role por pessoa, nunca compartilhada**, com nome rastreável (`pastoral_<nome>`).
+- Só consulta (`list`, `show`): `IN ROLE plm_pastoral`.
+- Também altera status (`set-status`): `IN ROLE plm_pastoral, plm_pastoral_editor`.
+
+```sql
+CREATE ROLE pastoral_<nome> LOGIN PASSWORD '<SENHA_INDIVIDUAL_DO_COFRE>' IN ROLE plm_pastoral, plm_pastoral_editor;
+```
+
+Saída de pessoa: remova a role (item de recuperação abaixo). O histórico da auditoria preserva o nome.
+
 ## 6. Rotação e recuperação (sem registrar valores)
 - **Rotação do runtime:** `ALTER ROLE plm_runtime PASSWORD '<NOVA_SENHA_DO_COFRE>'`, atualizar o Hyperdrive, validar, descartar a senha antiga. Trimestral e após qualquer suspeita.
 - **Operador saiu:** `REASSIGN OWNED`/`DROP OWNED BY pastoral_<nome>; DROP ROLE pastoral_<nome>;` (a auditoria guarda o nome em texto e permanece).

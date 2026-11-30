@@ -210,7 +210,7 @@ describe.skipIf(!url)("Menor privilégio: plm_runtime e plm_pastoral (PostgreSQL
   });
 
   describe("plm_pastoral: caixa pastoral não reutiliza a credencial do runtime", () => {
-    it("lê triagem/contato, altera só o status e registra auditoria", async () => {
+    it("lê triagem/contato e registra auditoria; alterar status é função à parte (plm_pastoral_editor)", async () => {
       const [t] = await owner`INSERT INTO triage_submissions (reference_code, created_month, retention_until)
         VALUES ('PLM-PA-1', date_trunc('month', now())::date, now() + interval '1 day') RETURNING id`;
       await owner`INSERT INTO contact_submissions (subject, contact_ciphertext, contact_iv, message_ciphertext, message_iv, key_version, retention_until)
@@ -218,8 +218,18 @@ describe.skipIf(!url)("Menor privilégio: plm_runtime e plm_pastoral (PostgreSQL
       expect(await pa`SELECT reference_code FROM triage_submissions WHERE reference_code = 'PLM-PA-1'`).toHaveLength(1);
       expect(await pa`SELECT subject FROM contact_submissions WHERE subject = 's'`).toHaveLength(1);
 
-      const changed = await pa`UPDATE triage_submissions SET status = 'in_review' WHERE id = ${t?.id as string} RETURNING id`;
-      expect(changed).toHaveLength(1);
+      await expect(pa`UPDATE triage_submissions SET status = 'in_review' WHERE id = ${t?.id as string}`).rejects.toMatchObject({ code: "42501" });
+      const editor = `plm_t_ed_${suffix}`;
+      await admin.unsafe(`CREATE ROLE ${editor} LOGIN PASSWORD '${password}' IN ROLE plm_pastoral, plm_pastoral_editor`);
+      const asEditor = postgres(urlFor(editor), { max: 1, onnotice: () => {} });
+      try {
+        const changed = await asEditor`UPDATE triage_submissions SET status = 'in_review' WHERE id = ${t?.id as string} RETURNING id`;
+        expect(changed).toHaveLength(1);
+        await expect(asEditor`UPDATE triage_submissions SET reference_code = 'x' WHERE id = ${t?.id as string}`).rejects.toMatchObject({ code: "42501" });
+      } finally {
+        await asEditor.end({ timeout: 5 });
+        await admin.unsafe(`DROP ROLE IF EXISTS ${editor}`);
+      }
       await pa`INSERT INTO audit_events (actor, actor_role, action, entity_type) VALUES ('op', 'pastoral', 'triage.report_read', 'triage_submission')`;
     });
 
@@ -270,8 +280,10 @@ describe.skipIf(!url)("Menor privilégio: plm_runtime e plm_pastoral (PostgreSQL
   });
 
   it("a migration é idempotente: reaplicar o SQL não duplica políticas nem concede mais privilégios", async () => {
+    const sqlText = (await import("node:fs")).readFileSync("drizzle/0009_least_privilege_roles.sql", "utf8");
+    await owner.unsafe(sqlText); // normaliza: migrations posteriores (0011) trocam políticas criadas pela 0009
     const policiesBefore = await owner`SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public'`;
-    await owner.unsafe((await import("node:fs")).readFileSync("drizzle/0009_least_privilege_roles.sql", "utf8"));
+    await owner.unsafe(sqlText);
     const policiesAfter = await owner`SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public'`;
     expect(policiesAfter).toEqual(policiesBefore);
     expect(await rt`SELECT 1 AS ok`).toHaveLength(1);

@@ -7,6 +7,7 @@ const profile = (over: Partial<RoleProfile> = {}): RoleProfile => ({
   canCreate: false,
   isRuntime: false,
   isPastoral: false,
+  isEditor: false,
   ...over,
 });
 
@@ -41,6 +42,12 @@ describe("assessConnectionRole: caixa pastoral", () => {
     ["não ser membro de plm_pastoral", {}],
   ] as const)("recusa por %s", (_label, over) => {
     expect(assessConnectionRole(profile(over), "pastoral").length).toBeGreaterThan(0);
+  });
+
+  it("alterar status exige também a função de edição (plm_pastoral_editor)", () => {
+    expect(assessConnectionRole(profile({ isPastoral: true }), "pastoral-editor")).toHaveLength(1);
+    expect(assessConnectionRole(profile({ isPastoral: true, isEditor: true }), "pastoral-editor")).toEqual([]);
+    expect(assessConnectionRole(profile({ isEditor: true }), "pastoral-editor").length).toBeGreaterThan(0);
   });
 
   it("acumula todos os motivos para a mensagem de erro", () => {
