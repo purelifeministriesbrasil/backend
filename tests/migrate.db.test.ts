@@ -57,6 +57,7 @@ describe.skipIf(!url)("scripts/migrate.mjs contra PostgreSQL real", () => {
       "0004_retention_newsletter.sql",
       "0005_newsletter_send_quota.sql",
       "0006_donation_charge_creation_lease.sql",
+      "0007_webhook_processing_fencing.sql",
     ]);
   });
 
