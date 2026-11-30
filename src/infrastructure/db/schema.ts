@@ -147,12 +147,16 @@ export const donationIntents = pgTable(
     keyVersion: smallint("key_version"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     idempotencyKey: uuid("idempotency_key"),
+    // Lease da criação da 1ª cobrança (0006): token do titular + prazo no relógio do banco.
+    chargeCreationToken: uuid("charge_creation_token"),
+    chargeCreationLeaseUntil: timestamp("charge_creation_lease_until", { withTimezone: true }),
   },
   (table) => [
     index("intent_email_hash_idx").on(table.donorEmailHash),
     uniqueIndex("intent_idempotency_unq").on(table.idempotencyKey),
     check("intent_amount_chk", sql`${table.amountCents} BETWEEN 500 AND 5000000`),
     check("intent_freq_chk", sql`${table.frequency} IN ('one_time','monthly')`),
+    check("intent_lease_pair_chk", sql`(${table.chargeCreationToken} IS NULL) = (${table.chargeCreationLeaseUntil} IS NULL)`),
   ]
 ).enableRLS();
 

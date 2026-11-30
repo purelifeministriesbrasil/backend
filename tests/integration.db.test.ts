@@ -301,77 +301,80 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
     expect(back).toEqual({ status: "pending", has_cipher: true, not_purged: true });
   });
 
-  it("withCreationLock serializes concurrent creations for the same intent and lets different intents run in parallel", async () => {
-    const other = createDbClient(url as string);
-    try {
-      const a = createDrizzleDonationRepository(handle.db, enc, hashEmail);
-      const b = createDrizzleDonationRepository(other.db, enc, hashEmail);
-      const events: string[] = [];
-      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-      const intent = crypto.randomUUID();
+  describe("lease de criação da cobrança (claim/release)", () => {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const newIntent = async (repo = createDrizzleDonationRepository(handle.db, enc, hashEmail)) =>
+      (await repo.findOrCreateIntent({ idempotencyKey: crypto.randomUUID(), amountCents: 5000, frequency: "one_time" })).intentId;
 
-      const first = a.withCreationLock(intent, async (repo) => {
-        events.push("a:start");
-        expect(await repo.findFirstCharge(crypto.randomUUID())).toBeNull(); // repositório da transação funciona
-        await sleep(300);
-        events.push("a:end");
-      });
-      await sleep(80);
-      const second = b.withCreationLock(intent, async () => {
-        events.push("b:start");
-      });
-      await Promise.all([first, second]);
-      expect(events).toEqual(["a:start", "a:end", "b:start"]);
-
-      const parallel: string[] = [];
-      await Promise.all([
-        a.withCreationLock(crypto.randomUUID(), async () => {
-          parallel.push("x:start");
-          await sleep(200);
-          parallel.push("x:end");
-        }),
-        (async () => {
-          await sleep(60);
-          await b.withCreationLock(crypto.randomUUID(), async () => void parallel.push("y:start"));
-        })(),
-      ]);
-      expect(parallel).toEqual(["x:start", "y:start", "x:end"]);
-    } finally {
-      await other.close();
-    }
-  });
-
-  it("withCreationLock: transação ociosa além do teto é encerrada pelo Postgres e o bloqueio é liberado", async () => {
-    // Clientes dedicados: o Postgres encerra a conexão ociosa de `a`, e isso não pode afetar o `handle` compartilhado.
-    const victim = createDbClient(url as string);
-    const other = createDbClient(url as string);
-    try {
-      const a = createDrizzleDonationRepository(victim.db, enc, hashEmail, { idleInTransactionTimeoutMs: 300 });
-      const b = createDrizzleDonationRepository(other.db, enc, hashEmail, { lockTimeoutMs: 5000 });
-      const intent = crypto.randomUUID();
-      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-      // Simula o Worker travado no gateway sob o bloqueio: nenhum comando SQL por mais tempo que o teto.
-      // Rejeição capturada na hora: a conexão derrubada pelo servidor não pode virar "unhandled rejection".
-      const stuck = a
-        .withCreationLock(intent, async () => {
-          await sleep(1200);
-        })
-        .then(
-          () => "completed",
-          () => "failed",
+    it("de N reservas concorrentes (conexões distintas) só uma vence", async () => {
+      const clients = Array.from({ length: 6 }, () => createDbClient(url as string));
+      try {
+        const intentId = await newIntent();
+        const claims = await Promise.all(
+          clients.map((c) => createDrizzleDonationRepository(c.db, enc, hashEmail).claimChargeCreation(intentId, 30_000))
         );
-      await sleep(80);
-      const started = Date.now();
-      const waiter = b.withCreationLock(intent, async () => "acquired");
+        expect(claims.filter((c) => c.claimed)).toHaveLength(1);
+      } finally {
+        await Promise.all(clients.map((c) => c.close()));
+      }
+    });
 
-      await expect(waiter).resolves.toBe("acquired");
-      expect(Date.now() - started).toBeLessThan(1500); // liberou pelo teto, não pelo fim do `work` travado
-      await expect(stuck).resolves.toBe("failed");
-    } finally {
-      await other.close();
-      await victim.close().catch(() => undefined);
-    }
+    it("lease vigente bloqueia, e vencido permite assumir (relógio do banco)", async () => {
+      const repo = createDrizzleDonationRepository(handle.db, enc, hashEmail);
+      const intentId = await newIntent(repo);
+      const first = await repo.claimChargeCreation(intentId, 300);
+      expect(first.claimed).toBe(true);
+      expect((await repo.claimChargeCreation(intentId, 300)).claimed).toBe(false);
+
+      await sleep(450);
+      const second = await repo.claimChargeCreation(intentId, 30_000);
+      expect(second.claimed).toBe(true);
+    });
+
+    it("fencing: o titular atrasado não libera o lease de quem assumiu; o titular atual libera", async () => {
+      const repo = createDrizzleDonationRepository(handle.db, enc, hashEmail);
+      const intentId = await newIntent(repo);
+      const late = await repo.claimChargeCreation(intentId, 200);
+      await sleep(350);
+      const current = await repo.claimChargeCreation(intentId, 30_000);
+      if (!late.claimed || !current.claimed) throw new Error("as duas reservas deveriam ter sido concedidas");
+
+      expect(await repo.releaseChargeCreation(intentId, late.token)).toBe(false);
+      expect((await repo.claimChargeCreation(intentId, 30_000)).claimed).toBe(false); // o lease de `current` segue valendo
+      expect(await repo.releaseChargeCreation(intentId, current.token)).toBe(true);
+      expect((await repo.claimChargeCreation(intentId, 30_000)).claimed).toBe(true); // liberado
+    });
+
+    it("não reserva quando a intenção já tem cobrança, mesmo sem lease", async () => {
+      const repo = createDrizzleDonationRepository(handle.db, enc, hashEmail);
+      const intentId = await newIntent(repo);
+      await repo.saveFirstCharge({
+        intentId,
+        provider: "asaas",
+        providerChargeId: `pay_${crypto.randomUUID()}`,
+        amountCents: 5000,
+        pixCopyPaste: "000201PIX",
+        expiresAt: new Date(Date.now() + 3_600_000),
+      });
+      expect((await repo.claimChargeCreation(intentId, 30_000)).claimed).toBe(false);
+    });
+
+    it("não segura nenhuma transação: nada fica 'idle in transaction' depois de reservar", async () => {
+      const repo = createDrizzleDonationRepository(handle.db, enc, hashEmail);
+      const intentId = await newIntent(repo);
+      await repo.claimChargeCreation(intentId, 30_000);
+      const rows = await handle.db.execute(
+        sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE state LIKE 'idle in transaction%' AND datname = current_database()`
+      );
+      expect(at(rows, 0).n).toBe(0);
+    });
+
+    it("o CHECK impede token sem prazo (e vice-versa)", async () => {
+      const intentId = await newIntent();
+      await expect(
+        handle.db.execute(sql`UPDATE donation_intents SET charge_creation_token = gen_random_uuid() WHERE id = ${intentId}`)
+      ).rejects.toThrow();
+    });
   });
 
   it("purge alert log records alerts in audit_events and only matches the same step inside the window", async () => {
