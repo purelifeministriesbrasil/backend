@@ -1,7 +1,10 @@
 name: Schema sync
 
 # Verifica que src/schemas é idêntico no frontend e no backend.
-# Em pull_request só avisa (a mudança precisa ser feita nos dois repositórios); na main e no agendamento semanal falha.
+# Em pull_request o resultado é BLOQUEANTE quando o PR altera src/schemas (a mudança precisa estar nos dois
+# repositórios: mergeie o frontend primeiro) e apenas informativo quando o PR não toca em src/schemas (drift que veio
+# do outro repositório não deve travar PRs alheios). Na main e no agendamento semanal sempre falha.
+# O job existe em TODO pull_request, para poder ser exigido como check obrigatório na proteção da main.
 on:
   push:
     branches: [main]
@@ -20,19 +23,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout deste repositório
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # o diff contra a base do PR precisa do histórico
 
       - name: Checkout do repositório frontend (main)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: purelifeministriesbrasil/frontend
           ref: main
           path: .other-repo
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
+      - name: Este PR altera src/schemas?
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA...$HEAD_SHA" -- src/schemas; then
+            echo "touches=false" >> "$GITHUB_OUTPUT"
+            echo "PR não altera src/schemas: comparação apenas informativa."
+          else
+            echo "touches=true" >> "$GITHUB_OUTPUT"
+            echo "PR altera src/schemas: comparação bloqueante."
+          fi
+
       - name: Comparar src/schemas
-        run: node scripts/verify-schema-sync.mjs .other-repo ${{ github.event_name == 'pull_request' && '--warn-only' || '' }}
+        env:
+          WARN_ONLY: ${{ github.event_name == 'pull_request' && steps.scope.outputs.touches != 'true' }}
+        run: |
+          if [ "$WARN_ONLY" = "true" ]; then
+            node scripts/verify-schema-sync.mjs .other-repo --warn-only
+          else
+            node scripts/verify-schema-sync.mjs .other-repo
+          fi

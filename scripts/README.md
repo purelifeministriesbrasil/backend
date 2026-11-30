@@ -21,3 +21,4 @@ retornos com JSDoc (`@param`, `@returns`, `@typedef`); sem `any` nem `@ts-ignore
 - `migrate.mjs` e `pastoral-inbox.mjs` verificam a role da conexão (`db-role-guard.mjs`): migrations exigem DDL e recusam a credencial do Worker; a caixa pastoral exige `PASTORAL_DATABASE_URL` com role de operador. Detalhes em `docs/runbooks/db-roles.md`.
 - `pastoral-inbox.mjs` exibe dados sensíveis: use só em computador confiável, informe sempre um motivo real e
   não copie o conteúdo para outros sistemas.
+- `verify-actions-pinned.mjs` (parte do `pnpm lint`): toda Action de terceiros em `.github/workflows` precisa estar fixada por SHA completo com a versão em comentário (`uses: dono/repo@<sha> # vX.Y.Z`). O Dependabot (`github-actions`) atualiza os SHAs.
