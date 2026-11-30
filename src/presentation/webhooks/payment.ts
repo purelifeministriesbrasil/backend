@@ -64,29 +64,37 @@ export async function handlePaymentWebhook(request: Request, deps: WebhookDeps):
     return ack({ received: true });
   }
 
+  const { token } = claim;
+  /** Conclusão com fencing: se outro worker assumiu o lease, a escrita tardia é descartada (o estado dele prevalece). */
+  const settled = (accepted: boolean) => {
+    if (!accepted) {
+      log("warn", "webhook.stale_completion_ignored", { provider: event.provider, eventId: event.eventId });
+    }
+  };
+
   let result;
   try {
     result = await processPaymentEvent(event, { chargeRepo: deps.chargeRepo, now: deps.clock.now });
   } catch (err) {
-    await deps.idempotency.markFailed(event.provider, event.eventId, "processing_exception");
+    settled(await deps.idempotency.markFailed(event.provider, event.eventId, token, "processing_exception"));
     throw err;
   }
 
   if (!result.ok) {
-    await deps.idempotency.markFailed(event.provider, event.eventId, result.error);
+    settled(await deps.idempotency.markFailed(event.provider, event.eventId, token, result.error));
     // 500 faz o gateway reenviar; o reenvio retoma graças ao modelo de lease
     return new Response(JSON.stringify({ error: "processing_failed" }), { status: 500, headers: HEADERS });
   }
 
   const outcome = result.value;
   if (outcome.disposition === "ignored") {
-    await deps.idempotency.markIgnored(event.provider, event.eventId, outcome.reason);
+    settled(await deps.idempotency.markIgnored(event.provider, event.eventId, token, outcome.reason));
     if (outcome.reason !== "unsupported_event") {
       log("warn", "webhook.event_ignored", { provider: event.provider, eventId: event.eventId, reason: outcome.reason });
     }
     return ack();
   }
 
-  await deps.idempotency.markProcessed(event.provider, event.eventId, outcome.chargeId);
+  settled(await deps.idempotency.markProcessed(event.provider, event.eventId, token, outcome.chargeId));
   return ack();
 }

@@ -174,14 +174,16 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
     const base = { provider: "asaas" as const, eventId: "evt_1", eventType: "payment.confirmed", signatureOk: true, leaseSeconds: 60, maxAttempts: 2 };
     const t0 = new Date();
 
-    expect(await repo.claimOrResume({ ...base, now: t0 })).toEqual({ kind: "claimed" });
+    expect(await repo.claimOrResume({ ...base, now: t0 })).toMatchObject({ kind: "claimed" });
     expect(await repo.claimOrResume({ ...base, now: t0 })).toEqual({ kind: "currently_processing" });
-    expect(await repo.claimOrResume({ ...base, now: new Date(t0.getTime() + 61_000) })).toEqual({ kind: "resumed" });
-    await repo.markFailed("asaas", "evt_1", "boom");
+    const resumed = await repo.claimOrResume({ ...base, now: new Date(t0.getTime() + 61_000) });
+    if (resumed.kind !== "resumed") throw new Error("esperava resumed");
+    expect(await repo.markFailed("asaas", "evt_1", resumed.token, "boom")).toBe(true);
     expect(await repo.claimOrResume({ ...base, now: t0 })).toEqual({ kind: "dead_letter" });
 
-    expect(await repo.claimOrResume({ ...base, eventId: "evt_2", now: t0 })).toEqual({ kind: "claimed" });
-    await repo.markProcessed("asaas", "evt_2", null);
+    const second = await repo.claimOrResume({ ...base, eventId: "evt_2", now: t0 });
+    if (second.kind !== "claimed") throw new Error("esperava claimed");
+    expect(await repo.markProcessed("asaas", "evt_2", second.token, null)).toBe(true);
     expect(await repo.claimOrResume({ ...base, eventId: "evt_2", now: t0 })).toEqual({ kind: "already_processed" });
   });
 

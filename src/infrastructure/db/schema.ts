@@ -208,6 +208,8 @@ export const paymentWebhookEvents = pgTable(
     attempts: smallint("attempts").notNull().default(0),
     processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
     processingLeaseUntil: timestamp("processing_lease_until", { withTimezone: true }),
+    // 0007: fencing token do titular atual do lease (renovado a cada claim/resume).
+    processingToken: uuid("processing_token"),
     lastErrorCode: text("last_error_code"),
     lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
   },

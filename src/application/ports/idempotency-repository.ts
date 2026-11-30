@@ -1,8 +1,8 @@
 export type WebhookClaimResult =
-  | { kind: "claimed" }
+  | { kind: "claimed"; token: string }
   | { kind: "already_processed" }
   | { kind: "currently_processing" }
-  | { kind: "resumed" }
+  | { kind: "resumed"; token: string }
   | { kind: "dead_letter" };
 
 export interface EventIdempotencyRepository {
@@ -16,7 +16,11 @@ export interface EventIdempotencyRepository {
     maxAttempts: number;
   }): Promise<WebhookClaimResult>;
 
-  markProcessed(provider: string, eventId: string, chargeId: string | null): Promise<void>;
-  markIgnored(provider: string, eventId: string, reason: string): Promise<void>;
-  markFailed(provider: string, eventId: string, errorCode: string): Promise<void>;
+  /**
+   * Conclusão com fencing: só altera a linha se `token` ainda for o do titular atual do lease. Devolve `false`
+   * (sem alterar nada) quando outro worker assumiu depois do vencimento do lease.
+   */
+  markProcessed(provider: string, eventId: string, token: string, chargeId: string | null): Promise<boolean>;
+  markIgnored(provider: string, eventId: string, token: string, reason: string): Promise<boolean>;
+  markFailed(provider: string, eventId: string, token: string, errorCode: string): Promise<boolean>;
 }
