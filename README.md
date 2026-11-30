@@ -130,7 +130,7 @@ Cada pasta principal tem seu `README.md`: [drizzle](drizzle/README.md), [scripts
 |---|---|---|
 | `PUBLIC_SITE_ORIGIN`, `ENVIRONMENT`, `PIX_EXPIRATION_MINUTES`, `TRIAGE_KEY_CURRENT_VERSION`, `EMAIL_FROM`, `STAFF_NOTIFICATION_EMAIL`, `RATE_LIMIT_MODE`, `NEWSLETTER_DAILY_CAP` | var | `wrangler.toml` → `[vars]` |
 | `PAYMENT_PROVIDER` (`asaas` \| `mercadopago`), `ASAAS_API_BASE_URL` | var | `wrangler.toml` (hoje ausentes: pagamentos em `503`) |
-| `DATABASE_URL`, `TRIAGE_KEY_V1`, `HASH_PEPPER`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY` | secret | `wrangler secret put` |
+| `TRIAGE_KEY_V1`, `HASH_PEPPER`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY` | secret | `wrangler secret put` |
 | `RESEND_NEWSLETTER_API_KEY` (opcional) | secret | `wrangler secret put`; chave dedicada às mensagens públicas da newsletter (sem ela, usa `RESEND_API_KEY`) |
 | `TURNSTILE_ALLOWED_HOSTNAMES` (opcional) | var | `wrangler.toml` → `[vars]`; hostnames extras (ex.: `www`) aceitos na resposta do Turnstile, separados por vírgula. O hostname de `PUBLIC_SITE_ORIGIN` sempre vale; valor inválido → `503` |
 | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET`, `ASAAS_DONATION_CUSTOMER_ID` ou `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_PAYER_FALLBACK_EMAIL` | secret | `wrangler secret put`, só com o provedor ligado |
@@ -139,7 +139,7 @@ Cada pasta principal tem seu `README.md`: [drizzle](drizzle/README.md), [scripts
 | `MIGRATION_DATABASE_URL` (credencial dona, conexão direta do Neon), `PASTORAL_DATABASE_URL` (role individual do operador), `TRIAGE_KEY_Vn`, `TEST_DATABASE_URL` | local | `.env` dos scripts Node (fora do Git); roles e rotação em `docs/runbooks/db-roles.md` |
 | `CLOUDFLARE_API_TOKEN` | secret do repositório | GitHub, usado pelo workflow Deploy API |
 
-Nenhum segredo é versionado. Com o binding `HYPERDRIVE` presente, `DATABASE_URL` vira reserva.
+Em produção, o binding `HYPERDRIVE` conecta o Worker com `plm_runtime`. Use `DATABASE_URL` apenas em ambientes de desenvolvimento sem Hyperdrive.
 
 ### Banco de dados e migrations
 
