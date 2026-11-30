@@ -30,10 +30,10 @@ describe("Webhook Processing & Idempotency Lease (§8.4, ADR-005)", () => {
         ),
       },
       idempotency: {
-        claimOrResume: vi.fn(async () => ({ kind: opts.claim ?? "claimed" })),
-        markProcessed: vi.fn(async () => {}),
-        markIgnored: vi.fn(async () => {}),
-        markFailed: vi.fn(async () => {}),
+        claimOrResume: vi.fn(async () => ({ kind: opts.claim ?? "claimed", token: "tok-1" })),
+        markProcessed: vi.fn(async () => true),
+        markIgnored: vi.fn(async () => true),
+        markFailed: vi.fn(async () => true),
       },
       chargeRepo: {
         findByProviderChargeId: vi.fn(async () => ({
@@ -99,7 +99,7 @@ describe("Webhook Processing & Idempotency Lease (§8.4, ADR-005)", () => {
     expect(res.status).toBe(200);
     expect(deps.chargeRepo.findByProviderChargeId).toHaveBeenCalledWith("asaas", "chg_999");
     expect(deps.chargeRepo.transitionStatus).toHaveBeenCalledWith("local_chg_01", "pending", "confirmed", expect.any(Date));
-    expect(deps.idempotency.markProcessed).toHaveBeenCalledWith("asaas", "evt_123456", "local_chg_01");
+    expect(deps.idempotency.markProcessed).toHaveBeenCalledWith("asaas", "evt_123456", "tok-1", "local_chg_01");
   });
 
   it("ignores (no retry) and audits when the paid amount diverges from the registered charge", async () => {
@@ -113,7 +113,7 @@ describe("Webhook Processing & Idempotency Lease (§8.4, ADR-005)", () => {
       expect.objectContaining({ expectedCents: 5000, receivedCents: 9999 })
     );
     expect(deps.chargeRepo.transitionStatus).not.toHaveBeenCalled();
-    expect(deps.idempotency.markIgnored).toHaveBeenCalledWith("asaas", "evt_divergent_1", "amount_mismatch");
+    expect(deps.idempotency.markIgnored).toHaveBeenCalledWith("asaas", "evt_divergent_1", "tok-1", "amount_mismatch");
   });
 
   it("never regresses a confirmed donation to failed (state machine guard)", async () => {
@@ -122,7 +122,7 @@ describe("Webhook Processing & Idempotency Lease (§8.4, ADR-005)", () => {
 
     expect(res.status).toBe(200);
     expect(deps.chargeRepo.transitionStatus).not.toHaveBeenCalled();
-    expect(deps.idempotency.markIgnored).toHaveBeenCalledWith("asaas", "evt_123456", "invalid_transition");
+    expect(deps.idempotency.markIgnored).toHaveBeenCalledWith("asaas", "evt_123456", "tok-1", "invalid_transition");
     expect(deps.chargeRepo.recordAudit).toHaveBeenCalledWith(
       "charge.transition_rejected",
       "local_chg_01",
@@ -149,7 +149,7 @@ describe("Webhook Processing & Idempotency Lease (§8.4, ADR-005)", () => {
     deps.chargeRepo.findByProviderChargeId.mockResolvedValueOnce(null as never);
     const res = await handlePaymentWebhook(post(), deps);
     expect(res.status).toBe(500);
-    expect(deps.idempotency.markFailed).toHaveBeenCalledWith("asaas", "evt_123456", "charge_not_found");
+    expect(deps.idempotency.markFailed).toHaveBeenCalledWith("asaas", "evt_123456", "tok-1", "charge_not_found");
   });
 
   it("returns 500 (retry) when the conditional transition loses a concurrent race", async () => {
@@ -157,7 +157,15 @@ describe("Webhook Processing & Idempotency Lease (§8.4, ADR-005)", () => {
     deps.chargeRepo.transitionStatus.mockResolvedValueOnce(false);
     const res = await handlePaymentWebhook(post(), deps);
     expect(res.status).toBe(500);
-    expect(deps.idempotency.markFailed).toHaveBeenCalledWith("asaas", "evt_123456", "concurrent_update");
+    expect(deps.idempotency.markFailed).toHaveBeenCalledWith("asaas", "evt_123456", "tok-1", "concurrent_update");
+  });
+
+  it("discards a late completion when another worker took over the lease (fencing) and still acknowledges", async () => {
+    const deps = createMockDeps();
+    deps.idempotency.markProcessed.mockResolvedValueOnce(false);
+    const res = await handlePaymentWebhook(post(), deps);
+    expect(res.status).toBe(200);
+    expect(deps.idempotency.markProcessed).toHaveBeenCalledWith("asaas", "evt_123456", "tok-1", "local_chg_01");
   });
 
   it("ignores unsupported event types without querying charges", async () => {
@@ -165,6 +173,6 @@ describe("Webhook Processing & Idempotency Lease (§8.4, ADR-005)", () => {
     const res = await handlePaymentWebhook(post(), deps);
     expect(res.status).toBe(200);
     expect(deps.chargeRepo.findByProviderChargeId).not.toHaveBeenCalled();
-    expect(deps.idempotency.markIgnored).toHaveBeenCalledWith("asaas", "evt_123456", "unsupported_event");
+    expect(deps.idempotency.markIgnored).toHaveBeenCalledWith("asaas", "evt_123456", "tok-1", "unsupported_event");
   });
 });
