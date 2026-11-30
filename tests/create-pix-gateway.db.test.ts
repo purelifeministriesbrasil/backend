@@ -151,10 +151,14 @@ describe.skipIf(!url)("create-pix: gateway fora da transação (PostgreSQL real)
   });
 
   it("requisição que espera demais recebe charge_in_progress e a retentativa recebe o replay", async () => {
-    const provider = fakeProvider({ delayMs: 400 });
+    const provider = fakeProvider({ delayMs: 1_500 });
     const key = crypto.randomUUID();
     const holder = createPixCharge(request, key, { gateway: provider.gateway, repo: instance() });
-    await sleep(80);
+    // Espera o titular reservar de fato (não depende de um sleep fixo, que oscilava sob carga de CI).
+    for (let i = 0; i < 100 && (await observer`SELECT 1 FROM donation_intents WHERE charge_creation_token IS NOT NULL`).length === 0; i++) {
+      await sleep(20);
+    }
+    expect(await observer`SELECT 1 FROM donation_intents WHERE charge_creation_token IS NOT NULL`).toHaveLength(1);
     const impatient = await createPixCharge(request, key, {
       gateway: provider.gateway,
       repo: instance(),
