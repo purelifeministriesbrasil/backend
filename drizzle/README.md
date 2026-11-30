@@ -11,6 +11,7 @@ Arquivos SQL aplicados **em ordem alfabética**, uma transação por arquivo, po
 | `0003_newsletter_unsubscribe.sql` | Descadastro da newsletter: colunas `unsubscribe_token_hash` e `unsubscribe_expires_at` e índice único parcial `news_unsubscribe_token_unq` (só o SHA-256 do token é guardado) |
 | `0004_retention_newsletter.sql` | Retenção LGPD: `email_cipher`, `email_iv` e `key_version` passam a aceitar `NULL`, coluna `purged_at`, CHECKs `news_purged_clean` e `news_cipher_present`, e quatro índices de limpeza: `news_unsubscribed_retention_idx`, `news_pending_retention_idx`, `audit_created_idx` e `webhook_received_idx` |
 | `0005_newsletter_send_quota.sql` | `newsletter_send_reservations` (RLS + `REVOKE`): reservas do teto global de e-mails de confirmação da newsletter (janela móvel de 24 h), sem PII |
+| `0008_payment_charge_status_guard.sql` | Trigger `charge_status_guard`: o banco recusa regressão/salto de estado em `payment_charges` (matriz espelho de `state-machine.ts`; P3-SEC-002b). Rollback no cabeçalho da migration |
 | `0007_webhook_processing_fencing.sql` | `payment_webhook_events.processing_token` (fencing do lease de idempotência: `mark*` só alteram o evento para o titular atual; P3-SEC-004) |
 | `0006_donation_charge_creation_lease.sql` | `donation_intents.charge_creation_token` e `charge_creation_lease_until` (lease com fencing da criação da 1ª cobrança; o gateway deixa de ser chamado dentro de uma transação) e o CHECK `intent_lease_pair_chk` |
 
