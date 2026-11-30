@@ -256,7 +256,8 @@ describe.skipIf(!url)("Repositórios Drizzle contra PostgreSQL real", () => {
     expect(byHash["h-unsub-new"]).toMatchObject({ email_cipher: "c", purged: false });
     expect(byHash["h-conf-old"]).toMatchObject({ status: "confirmed", email_cipher: "c", purged: false });
 
-    expect(await handle.db.execute(sql`SELECT 1 FROM audit_events`)).toHaveLength(1);
+    // o expurgo da auditoria antiga passa por purge_audit_events, que registra `audit.purged` (0010)
+    expect((await handle.db.execute(sql`SELECT action FROM audit_events ORDER BY action`)).map((r) => (r as Record<string, unknown>).action)).toEqual(["audit.purged", "inbox.list"]);
     const hooks = await handle.db.execute(sql`SELECT event_id FROM payment_webhook_events ORDER BY event_id`);
     expect(hooks.map((r) => (r as Record<string, unknown>).event_id)).toEqual(["e-new-ok", "e-old-failed"]);
 

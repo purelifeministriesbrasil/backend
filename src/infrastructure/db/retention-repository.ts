@@ -2,10 +2,13 @@
 import { and, inArray, lt, isNull, sql } from "drizzle-orm";
 import type { RetentionRepository } from "../../application/ports/retention-repository.js";
 import type { Database } from "./db.js";
-import { auditEvents, newsletterSubscriptions, paymentWebhookEvents } from "./schema.js";
+import { newsletterSubscriptions, paymentWebhookEvents } from "./schema.js";
+
+/** Motivo registrado em `audit.purged` para o expurgo agendado (sem PII). */
+const AUDIT_PURGE_REASON = "retention.scheduled";
 
 export function createDrizzleRetentionRepository(
-  db: Pick<Database, "select" | "update" | "delete">
+  db: Pick<Database, "select" | "update" | "delete" | "execute">
 ): RetentionRepository {
   return {
     async deleteStalePendingNewsletter(olderThan, limit) {
@@ -73,23 +76,15 @@ export function createDrizzleRetentionRepository(
       return updated.length;
     },
 
+    /**
+     * A trilha não é apagável pelas roles comuns (0010): o expurgo passa pela função SECURITY DEFINER
+     * `purge_audit_events`, que impõe a retenção aprovada, limita o lote e registra o próprio expurgo.
+     */
     async deleteAuditEvents(olderThan, limit) {
-      const rows = await db
-        .select({ id: auditEvents.id })
-        .from(auditEvents)
-        .where(lt(auditEvents.createdAt, olderThan))
-        .limit(limit);
-      if (rows.length === 0) return 0;
-      const deleted = await db
-        .delete(auditEvents)
-        .where(
-          inArray(
-            auditEvents.id,
-            rows.map((r) => r.id)
-          )
-        )
-        .returning({ id: auditEvents.id });
-      return deleted.length;
+      const rows = (await db.execute(
+        sql`SELECT public.purge_audit_events(${olderThan.toISOString()}::timestamptz, ${limit}::integer, ${AUDIT_PURGE_REASON}::text) AS deleted`
+      )) as unknown as { deleted: number }[];
+      return Number(rows[0]?.deleted ?? 0);
     },
 
     async deleteFinishedWebhookEvents(olderThan, limit) {
