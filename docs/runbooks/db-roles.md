@@ -8,7 +8,7 @@
 | 1. Login de `plm_runtime` e senha | Concluído. A senha foi redefinida por `ALTER ROLE ... PASSWORD` no SQL Editor do Neon |
 | 2. Teste com a nova credencial | Concluído: triagem de teste gravada com `plm_runtime` (sessão vista em `pg_stat_activity`) |
 | 3. Hyperdrive com `plm_runtime` | Concluído (configuração `purelife-db`). Validar sempre após qualquer edição: o botão **Editar** do bloco salva usuário e senha juntos |
-| 4. Retirar a credencial dona do Worker | **Pendente:** remover o secret `DATABASE_URL` do Worker (o binding `HYPERDRIVE` tem precedência) |
+| 4. Retirar a credencial dona do Worker | Concluído: o secret `DATABASE_URL` não consta mais em Workers > purelife-api > Produção (conferido em 04/12/2026); o binding `HYPERDRIVE` é a conexão |
 | 5. Roles individuais da caixa pastoral | **Pendente:** criar uma role por operador (grupos `plm_pastoral` e `plm_pastoral_editor` já existem) |
 | 6. Rotação da senha da role dona | Informada como feita pela coordenação em 30/11/2026 (registro em `documentation`); conferir antes de encerrar |
 
