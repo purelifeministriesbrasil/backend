@@ -1,5 +1,23 @@
 # Runbook: roles de banco com menor privilégio (P3-SEC-002a)
 
+## Estado em produção (atualizado em 04/12/2026)
+
+| Passo | Estado |
+|---|---|
+| 0. Backup e migrations 0006–0011 | Concluído em 30/11/2026. Backup `backup-pre-0006-20261130` (branch do Neon, 7 dias) |
+| 1. Login de `plm_runtime` e senha | Concluído. A senha foi redefinida por `ALTER ROLE ... PASSWORD` no SQL Editor do Neon |
+| 2. Teste com a nova credencial | Concluído: triagem de teste gravada com `plm_runtime` (sessão vista em `pg_stat_activity`) |
+| 3. Hyperdrive com `plm_runtime` | Concluído (configuração `purelife-db`). Validar sempre após qualquer edição: o botão **Editar** do bloco salva usuário e senha juntos |
+| 4. Retirar a credencial dona do Worker | **Pendente:** remover o secret `DATABASE_URL` do Worker (o binding `HYPERDRIVE` tem precedência) |
+| 5. Roles individuais da caixa pastoral | **Pendente:** criar uma role por operador (grupos `plm_pastoral` e `plm_pastoral_editor` já existem) |
+| 6. Rotação da senha da role dona | Informada como feita pela coordenação em 30/11/2026 (registro em `documentation`); conferir antes de encerrar |
+
+Lição do passo 3: o Cloudflare valida o par usuário/senha a cada campo salvo. Trocar só o usuário com a senha antiga recusa a conexão ("Invalid database credentials"). Troque os dois juntos.
+
+Lição do passo 1: o Neon aceita só senha em texto puro (`password` do psql falha com HTTP 400); e o botão "reset password" não funciona em role sem senha.
+
+Nota de segurança: senhas digitadas no SQL Editor ficam no histórico do editor e, se o texto aparecer em captura de tela, nas imagens. Apague a entrada do histórico após usar e rotacione a senha se ela for exposta.
+
 Objetivo: o Worker, as migrations e a caixa pastoral usam credenciais **diferentes**, nenhuma delas com mais poder do que precisa.
 
 | Credencial | Role | Quem usa | Pode | Não pode |
