@@ -5,7 +5,7 @@ import { submitTriage } from "../src/application/usecases/submit-triage.js";
 import { log } from "../src/infrastructure/observability/logger.js";
 import { validTriage } from "./helpers.js";
 
-describe("AppSec Zero-Leakage Canary Sentinel Test (§5.1, US-5.5)", () => {
+describe("AppSec Canary Sentinel Test (§5.1; avisos completos à equipe desde 11/12/2026)", () => {
   const CANARY = "__CANARY_SENSITIVE__";
 
   afterEach(() => vi.unstubAllGlobals());
@@ -29,12 +29,14 @@ describe("AppSec Zero-Leakage Canary Sentinel Test (§5.1, US-5.5)", () => {
     expect(scrubbedJson).not.toContain("+55 61 99999-8888");
   });
 
-  it("staff notification for a triage NEVER transmits the report, name, e-mail or phone", async () => {
-    const requests: string[] = [];
+  it("triage content goes only to the staff recipient, with reply-to the sender and escaped HTML", async () => {
+    // Desde 11/12/2026 o aviso à equipe leva o conteúdo completo (atendimento só por e-mail).
+    // O que continua garantido: vai só para o destinatário da equipe, a resposta vai para quem escreveu e o HTML é escapado.
+    const requests: Record<string, unknown>[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init: RequestInit) => {
-        requests.push(String(init.body));
+        requests.push(JSON.parse(String(init.body)) as Record<string, unknown>);
         return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
       })
     );
@@ -46,7 +48,7 @@ describe("AppSec Zero-Leakage Canary Sentinel Test (§5.1, US-5.5)", () => {
     });
 
     const result = await submitTriage(
-      { ...validTriage, report: `Relato ${CANARY}`, fullName: `Nome ${CANARY}` } as never,
+      { ...validTriage, phone: "61999998888", report: `Relato <script>${CANARY}</script>` } as never,
       crypto.randomUUID(),
       {
         uow: { createSubmissionWithConsent: async (i) => ({ submissionId: "id-1", referenceCode: i.referenceCode, created: true }) },
@@ -56,11 +58,13 @@ describe("AppSec Zero-Leakage Canary Sentinel Test (§5.1, US-5.5)", () => {
 
     expect(result.ok).toBe(true);
     expect(requests).toHaveLength(1);
-    const sent = requests[0];
-    expect(sent).not.toContain(CANARY);
-    expect(sent).not.toContain(validTriage.email);
-    expect(sent).not.toContain("99999");
-    expect(sent).toMatch(/PLM-[0-9A-Z]{4}-[0-9A-Z]{4}/);
+    const [sent = {}] = requests;
+    expect(sent.to).toEqual(["equipe@purelifeministriesbrasil.org"]);
+    expect(sent.reply_to).toEqual([validTriage.email]);
+    expect(String(sent.text)).toContain(CANARY);
+    expect(String(sent.html)).not.toContain("<script>");
+    expect(String(sent.html)).toContain("&lt;script&gt;");
+    expect(String(sent.subject)).toMatch(/PLM-[0-9A-Z]{4}-[0-9A-Z]{4}/);
   });
 
   it("structured logger never emits unscrubbed canary data", () => {

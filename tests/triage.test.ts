@@ -62,6 +62,10 @@ describe("POST /api/forms/triagem (ponta a ponta com UoW e cifra reais)", () => 
     expect(persisted).not.toContain(validTriage.report);
     expect(persisted).not.toContain("99999");
     expect(notifier.sent).toHaveLength(1);
+    expect(notifier.sent[0]?.to).toBe("staff");
+    expect(notifier.sent[0]?.text).toContain(validTriage.report);
+    expect(notifier.sent[0]?.text).toContain(validTriage.fullName);
+    expect(notifier.sent[0]?.replyTo).toBe(validTriage.email);
   });
 
   it("returns the same reference code for an idempotent retry and does not notify twice", async () => {

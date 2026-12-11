@@ -3,6 +3,7 @@ import type { ContactRepository } from "../ports/contact-repository.js";
 import type { DeferTask, Notifier } from "../ports/notifier.js";
 import type { UseCaseResult } from "../ports/result.js";
 import { generateReferenceCode } from "../reference-code.js";
+import { contactNotice } from "../emails/submission-notices.js";
 
 /** Mensagens de contato seguem a mesma janela de retenção da triagem (RN-002 estendida). */
 export const CONTACT_RETENTION_DAYS = 180;
@@ -45,11 +46,9 @@ export async function submitContact(
   }
 
   if (outcome.created && deps.notifier) {
-    const notification = deps.notifier.notifyStaff(
-      `Nova mensagem de contato — ${outcome.referenceCode}`,
-      `Uma nova mensagem pelo formulário de contato foi registrada com o código ${outcome.referenceCode}.\n` +
-        "O conteúdo permanece cifrado no banco; consulte-o pela caixa pastoral."
-    );
+    // Conteúdo completo e resposta direta à pessoa: a equipe atende só pelo e-mail (decisão de 11/12/2026).
+    const notice = contactNotice(input, outcome.referenceCode);
+    const notification = deps.notifier.notifyStaff(notice.subject, notice.text, notice.html, { replyTo: notice.replyTo });
     // O registro já está gravado; falha de e-mail é logada pelo adaptador e não altera a resposta.
     if (deps.defer) await deps.defer(notification);
     else await notification;
