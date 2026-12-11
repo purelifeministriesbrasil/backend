@@ -9,7 +9,7 @@
 | 2. Teste com a nova credencial | Concluído: triagem de teste gravada com `plm_runtime` (sessão vista em `pg_stat_activity`) |
 | 3. Hyperdrive com `plm_runtime` | Concluído (configuração `purelife-db`). Validar sempre após qualquer edição: o botão **Editar** do bloco salva usuário e senha juntos |
 | 4. Retirar a credencial dona do Worker | Concluído: o secret `DATABASE_URL` não consta mais em Workers > purelife-api > Produção (conferido em 04/12/2026); o binding `HYPERDRIVE` é a conexão |
-| 5. Roles individuais da caixa pastoral | Concluído para os operadores definidos: `pastoral_paulo_gouvea` (leitura, membro de `plm_pastoral`) e `pastoral_airton` (leitura e `status`; login desativado até a ativação presencial no computador dele). Nenhuma role está em `plm_pastoral_editor`. Nova pessoa = nova role, com a senha entregue por canal seguro |
+| 5. Roles individuais da caixa pastoral | Concluído: `pastoral_paulo_gouvea` (leitura, membro de `plm_pastoral`) e `pastoral_airton` (leitura e `set-status`, membro de `plm_pastoral` e `plm_pastoral_editor`; login ativado em 11/12/2026). Nova pessoa = nova role, com a senha entregue por canal seguro |
 | 6. Rotação da senha da role dona e de `plm_runtime` | A coordenação informou a rotação da role dona em 30/11/2026. Em 07/12/2026 a coordenação decidiu **não rotacionar** `plm_runtime` agora, por considerar as credenciais seguras. Risco aceito pela coordenação; reabrir se a senha voltar a aparecer em captura, chat ou log (ver §6) |
 
 Lição do passo 3: o Cloudflare valida o par usuário/senha a cada campo salvo. Trocar só o usuário com a senha antiga recusa a conexão ("Invalid database credentials"). Troque os dois juntos.
