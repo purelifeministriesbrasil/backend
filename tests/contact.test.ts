@@ -19,7 +19,7 @@ function inMemoryRepo(): ContactRepository & { rows: Map<string, { referenceCode
 describe("POST /api/forms/contato", () => {
   const env = { PUBLIC_SITE_ORIGIN: SITE };
 
-  it("persists the message, notifies staff without PII and returns a reference code", async () => {
+  it("persists the message, sends the full message to staff with reply-to the sender and returns a reference code", async () => {
     const repo = inMemoryRepo();
     const notifier = recordingNotifier();
     const res = await handleContactSubmission(
@@ -34,8 +34,11 @@ describe("POST /api/forms/contato", () => {
     expect(body.referenceCode).toMatch(/^CTT-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
     expect(repo.rows.size).toBe(1);
     expect(notifier.sent).toHaveLength(1);
-    expect(JSON.stringify(notifier.sent)).not.toContain(validContact.email);
-    expect(JSON.stringify(notifier.sent)).not.toContain(validContact.message);
+    expect(notifier.sent[0]?.to).toBe("staff");
+    expect(notifier.sent[0]?.text).toContain(validContact.message);
+    expect(notifier.sent[0]?.text).toContain(validContact.fullName);
+    expect(notifier.sent[0]?.replyTo).toBe(validContact.email);
+    expect(notifier.sent[0]?.subject).toContain(body.referenceCode);
   });
 
   it("returns 422 with field messages on Zod validation failure, without calling Turnstile", async () => {

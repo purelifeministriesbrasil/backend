@@ -1,4 +1,4 @@
-import type { Notifier } from "../../application/ports/notifier.js";
+import type { Notifier, NotifyOptions } from "../../application/ports/notifier.js";
 import type { EmailConfig } from "../config/env.js";
 import { fetchWithTimeout } from "../http/fetch.js";
 import { log } from "../observability/logger.js";
@@ -13,7 +13,14 @@ const RESEND_ENDPOINT = "https://api.resend.com/emails";
  * Falha de envio é registrada (sem destinatário nem conteúdo) e devolve `false`.
  */
 export function createResendNotifier(config: EmailConfig, timeoutMs = 5_000): Notifier {
-  async function send(to: string, subject: string, text: string, html: string, kind: string): Promise<boolean> {
+  async function send(
+    to: string,
+    subject: string,
+    text: string,
+    html: string,
+    kind: string,
+    options?: NotifyOptions
+  ): Promise<boolean> {
     try {
       const res = await fetchWithTimeout(RESEND_ENDPOINT, {
         method: "POST",
@@ -21,7 +28,14 @@ export function createResendNotifier(config: EmailConfig, timeoutMs = 5_000): No
           Authorization: `Bearer ${config.apiKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ from: config.from, to: [to], subject, text, html }),
+        body: JSON.stringify({
+          from: config.from,
+          to: [to],
+          subject,
+          text,
+          html,
+          ...(options?.replyTo ? { reply_to: [options.replyTo] } : {}),
+        }),
         timeoutMs,
       });
       if (!res.ok) {
@@ -39,8 +53,8 @@ export function createResendNotifier(config: EmailConfig, timeoutMs = 5_000): No
     noticeEmail({ siteOrigin: config.siteOrigin ?? DEFAULT_SITE_ORIGIN, heading: subject, text }).html;
 
   return {
-    notifyStaff: (subject, text, html) =>
-      send(config.staffRecipient, subject, text, html ?? branded(subject, text), "staff"),
+    notifyStaff: (subject, text, html, options) =>
+      send(config.staffRecipient, subject, text, html ?? branded(subject, text), "staff", options),
     sendToRecipient: (to, subject, text, html) => send(to, subject, text, html ?? branded(subject, text), "recipient"),
   };
 }

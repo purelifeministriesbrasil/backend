@@ -64,12 +64,12 @@ export function jsonRequest(
   });
 }
 
-export function recordingNotifier(): Notifier & { sent: { to: string; subject: string; text: string }[] } {
-  const sent: { to: string; subject: string; text: string }[] = [];
+export function recordingNotifier(): Notifier & { sent: { to: string; subject: string; text: string; replyTo?: string | undefined }[] } {
+  const sent: { to: string; subject: string; text: string; replyTo?: string | undefined }[] = [];
   return {
     sent,
-    notifyStaff: vi.fn(async (subject: string, text: string) => {
-      sent.push({ to: "staff", subject, text });
+    notifyStaff: vi.fn(async (subject: string, text: string, _html?: string, options?: { replyTo?: string }) => {
+      sent.push({ to: "staff", subject, text, replyTo: options?.replyTo });
       return true;
     }),
     sendToRecipient: vi.fn(async (to: string, subject: string, text: string) => {
